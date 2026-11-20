@@ -1,6 +1,6 @@
 import asyncio
 from functools import lru_cache
-from typing import Any
+from typing import Any, BinaryIO
 
 import boto3
 from botocore.config import Config
@@ -40,3 +40,20 @@ async def ensure_bucket() -> None:
 
 async def check_storage() -> None:
     await asyncio.to_thread(_check)
+
+
+def _upload(fileobj: BinaryIO, key: str) -> None:
+    # upload_fileobj читает файл кусками (multipart), в память целиком не грузит.
+    _client().upload_fileobj(fileobj, settings.s3_bucket, key)
+
+
+def _delete(key: str) -> None:
+    _client().delete_object(Bucket=settings.s3_bucket, Key=key)
+
+
+async def upload_object(fileobj: BinaryIO, key: str) -> None:
+    await asyncio.to_thread(_upload, fileobj, key)
+
+
+async def delete_object(key: str) -> None:
+    await asyncio.to_thread(_delete, key)

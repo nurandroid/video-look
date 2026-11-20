@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.api import auth, health, users
+from app.api import auth, health, users, videos
 from app.services.storage import ensure_bucket
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -21,5 +21,6 @@ app = FastAPI(title="video-look", lifespan=lifespan)
 app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(videos.router)
 # Монтируется последним: /api, /docs и /health имеют приоритет.
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

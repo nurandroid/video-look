@@ -1,7 +1,17 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, Index, String, func, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -13,6 +23,19 @@ class Role(StrEnum):
     user = "user"
     moderator = "moderator"
     admin = "admin"
+
+
+class Visibility(StrEnum):
+    public = "public"
+    private = "private"
+
+
+class VideoStatus(StrEnum):
+    uploaded = "uploaded"
+    processing = "processing"
+    ready = "ready"
+    failed = "failed"
+    hidden = "hidden"
 
 
 class User(Base):
@@ -27,3 +50,30 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(20), server_default=Role.user.value)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Video(Base):
+    __tablename__ = "videos"
+    __table_args__ = (
+        CheckConstraint("visibility IN ('public', 'private')", name="ck_videos_visibility"),
+        CheckConstraint(
+            "status IN ('uploaded', 'processing', 'ready', 'failed', 'hidden')",
+            name="ck_videos_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(Text, server_default="")
+    visibility: Mapped[str] = mapped_column(String(10))
+    status: Mapped[str] = mapped_column(
+        String(20), server_default=VideoStatus.uploaded.value, index=True
+    )
+    storage_key: Mapped[str] = mapped_column(String(255))
+    thumbnail_key: Mapped[str | None] = mapped_column(String(255))
+    duration_s: Mapped[float | None]
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )

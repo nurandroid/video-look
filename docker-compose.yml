@@ -6,6 +6,7 @@ x-app-env: &app-env
   S3_BUCKET: videos
   JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-200}
 
 x-app-depends: &app-depends
   db:

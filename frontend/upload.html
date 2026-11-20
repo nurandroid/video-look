@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Загрузка видео — video-look</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <h1>Загрузка видео</h1>
+    <form id="upload-form">
+      <input name="file" type="file" accept=".mp4,.mov,.webm,.mkv" required>
+      <input name="title" placeholder="Название" maxlength="100" required>
+      <textarea name="description" placeholder="Описание" maxlength="5000" rows="4"></textarea>
+      <select name="visibility">
+        <option value="private">Приватное</option>
+        <option value="public">Публичное</option>
+      </select>
+      <progress id="progress" value="0" max="100" hidden></progress>
+      <p class="error" id="message"></p>
+      <button type="submit">Загрузить</button>
+    </form>
+  </main>
+  <script src="/upload.js"></script>
+</body>
+</html>

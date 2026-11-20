@@ -13,6 +13,7 @@ dependencies = [
     "boto3",
     "argon2-cffi>=25.1.0",
     "pyjwt>=2.15.1",
+    "python-multipart>=0.0.34",
 ]
 
 [dependency-groups]

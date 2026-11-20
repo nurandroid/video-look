@@ -51,5 +51,5 @@ async def clean_users(migrated_db: None) -> AsyncIterator[None]:
     from app.db.session import engine
 
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE users RESTART IDENTITY"))
+        await conn.execute(text("TRUNCATE users RESTART IDENTITY CASCADE"))
     yield
