@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Регистрация — video-look</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <h1>Регистрация</h1>
+    <form data-endpoint="/api/auth/register">
+      <input name="username" placeholder="Логин" autocomplete="username" required>
+      <input name="password" type="password" placeholder="Пароль (от 8 символов)" autocomplete="new-password" required>
+      <p class="error"></p>
+      <button type="submit">Зарегистрироваться</button>
+    </form>
+    <p><a href="/login.html">Уже есть аккаунт? Войти</a></p>
+  </main>
+  <script src="/auth.js"></script>
+</body>
+</html>

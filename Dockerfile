@@ -10,5 +10,6 @@ ENV PATH="/srv/.venv/bin:$PATH"
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
+COPY frontend ./frontend
 
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]

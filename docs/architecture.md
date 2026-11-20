@@ -29,7 +29,7 @@ worker (тот же образ) ──> db (очередь = статус вид
 
 | Таблица | Поля (основное) | Примечание |
 |---|---|---|
-| users | id, username (уник.), email (уник.), password_hash, role (user/moderator/admin), created_at | пароль — argon2 |
+| users | id, username (уник. без учёта регистра), password_hash, role (user/moderator/admin), created_at | пароль — argon2 |
 | videos | id, owner_id → users, title, description, visibility (public/private), status (uploaded/processing/ready/failed/hidden), storage_key, thumbnail_key, duration_s, created_at | `hidden` ставит модератор |
 | video_access | video_id → videos, user_id → users, PK (video_id, user_id) | кому владелец разрешил приватное видео |
 | likes | user_id → users, video_id → videos, PK (user_id, video_id) | один лайк на пару |

@@ -4,6 +4,8 @@ x-app-env: &app-env
   S3_ACCESS_KEY: ${MINIO_ROOT_USER:-videolook}
   S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-videolook-secret}
   S3_BUCKET: videos
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
 
 x-app-depends: &app-depends
   db:
@@ -21,6 +23,8 @@ services:
       POSTGRES_DB: videolook
     volumes:
       - db-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"  # только для тестов с хоста
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U videolook"]
       interval: 3s
