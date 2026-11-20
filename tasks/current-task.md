@@ -20,7 +20,7 @@ video-look — учебный MVP «копия YouTube» (ТЗ: `docs/TZ-YouTube
 - Клиент MinIO/S3 и автосоздание bucket при старте (простая функция, без обёрток).
 - `GET /health`: проверяет доступность БД и MinIO.
 - `worker`: отдельная точка входа (`python -m app.worker`), цикл с паузой; пока только пишет в лог, что жив. Логику обработки не писать.
-- `Dockerfile` (один образ для app и worker, с ffmpeg) и `docker-compose.yml` (db, minio, app, worker, healthcheck, volumes).
+- `Dockerfile` (один образ для app и worker; ffmpeg добавляется в задаче 3) и `docker-compose.yml` (db, minio, app, worker, healthcheck, volumes).
 - Тесты: `/health` и загрузка конфигурации.
 - `docs/architecture.md`, не более 1–2 страниц: схема компонентов и черновик таблиц БД (users, videos, comments, likes, subscriptions, reports, video_access; плейлисты не включать) — **только описание, без миграций**.
 

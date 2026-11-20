@@ -1,0 +1,62 @@
+x-app-env: &app-env
+  DATABASE_URL: postgresql+asyncpg://videolook:${POSTGRES_PASSWORD:-videolook}@db:5432/videolook
+  S3_ENDPOINT: http://minio:9000
+  S3_ACCESS_KEY: ${MINIO_ROOT_USER:-videolook}
+  S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-videolook-secret}
+  S3_BUCKET: videos
+
+x-app-depends: &app-depends
+  db:
+    condition: service_healthy
+  minio:
+    condition: service_healthy
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: videolook
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-videolook}
+      POSTGRES_DB: videolook
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U videolook"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # S3-совместимое хранилище (RustFS; официальные образы MinIO больше не публикуются).
+  minio:
+    image: rustfs/rustfs:1.0.6
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${MINIO_ROOT_USER:-videolook}
+      RUSTFS_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-videolook-secret}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9000"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    environment: *app-env
+    ports:
+      - "8000:8000"
+    depends_on: *app-depends
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment: *app-env
+    depends_on: *app-depends
+
+volumes:
+  db-data:
+  minio-data:
