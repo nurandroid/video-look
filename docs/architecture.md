@@ -34,7 +34,7 @@ worker (тот же образ) ──> db (очередь = статус вид
 - **Админ не может понизить сам себя** (400). *Почему:* иначе система может остаться без админа.
 - **Секреты:** `JWT_SECRET` обязателен и без значения по умолчанию; dev-значения паролей БД и хранилища допустимы только в compose, `deploy.sh` генерирует все секреты в `.env`. *Почему:* известный JWT-секрет даёт обход входа (подтверждено в ревью), а порты БД и хранилища закрыты.
 - **БД опубликована только на `127.0.0.1:5433`** — исключение для тестов на реальном PostgreSQL. *Почему:* тесты на SQLite не ловят расхождений с боевой БД.
-- **Сознательно отложено на аудит безопасности:** ограничение попыток входа, очистка осиротевших объектов S3 после падения процесса. *Почему:* вне объёма MVP, решаем по остатку лимитов.
+- **Сознательно отложено на аудит безопасности:** ограничение попыток входа, очистка осиротевших объектов S3 после падения процесса или сбоя посреди обработки, CSRF при выходе, лимиты памяти и CPU для worker, изоляция ffmpeg (сейчас процесс ffmpeg получает только `PATH`, но работает под тем же пользователем, что и worker), счётчик попыток (видео, на котором падает не ffmpeg, а наш код, повторяется раз в 30 мин). *Почему:* вне объёма MVP, решаем по остатку лимитов.
 
 ## Черновик таблиц БД
 
@@ -43,7 +43,7 @@ worker (тот же образ) ──> db (очередь = статус вид
 | Таблица | Поля (основное) | Примечание |
 |---|---|---|
 | users | id, username (уник. без учёта регистра), password_hash, role (user/moderator/admin), created_at | пароль — argon2 |
-| videos | id, owner_id → users, title, description, visibility (public/private), status (uploaded/processing/ready/failed/hidden), storage_key, thumbnail_key, duration_s, created_at | `hidden` ставит модератор |
+| videos | id, owner_id → users, title, description, visibility (public/private), status (uploaded/processing/ready/failed/hidden), storage_key (оригинал, после `ready` — `video.mp4`), thumbnail_key, duration_s, processing_started_at, created_at | `hidden` ставит модератор |
 | video_access | video_id → videos, user_id → users, PK (video_id, user_id) | кому владелец разрешил приватное видео |
 | likes | user_id → users, video_id → videos, PK (user_id, video_id) | один лайк на пару |
 | comments | id, video_id → videos, user_id → users, text, created_at | без ответов |

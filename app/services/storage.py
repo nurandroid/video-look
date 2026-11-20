@@ -1,5 +1,6 @@
 import asyncio
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, BinaryIO
 
 import boto3
@@ -47,12 +48,20 @@ def _upload(fileobj: BinaryIO, key: str) -> None:
     _client().upload_fileobj(fileobj, settings.s3_bucket, key)
 
 
+def _download(key: str, path: Path) -> None:
+    _client().download_file(settings.s3_bucket, key, str(path))
+
+
 def _delete(key: str) -> None:
     _client().delete_object(Bucket=settings.s3_bucket, Key=key)
 
 
 async def upload_object(fileobj: BinaryIO, key: str) -> None:
     await asyncio.to_thread(_upload, fileobj, key)
+
+
+async def download_object(key: str, path: Path) -> None:
+    await asyncio.to_thread(_download, key, path)
 
 
 async def delete_object(key: str) -> None:
