@@ -10,10 +10,19 @@ from starlette.types import Receive, Scope, Send
 
 from app.api.deps import get_current_user, get_current_user_optional
 from app.config import settings
-from app.db.models import User, Video
+from app.db.models import Comment, User, Video
 from app.db.session import SessionLocal, get_session
-from app.schemas.videos import AccessIn, AccessOut, VideoIn, VideoOut, VisibilityIn
-from app.services import storage
+from app.schemas.videos import (
+    AccessIn,
+    AccessOut,
+    CommentIn,
+    CommentOut,
+    LikesOut,
+    VideoIn,
+    VideoOut,
+    VisibilityIn,
+)
+from app.services import social, storage
 from app.services.auth import UserNotFound
 from app.services.videos import (
     CannotGrantSelf,
@@ -111,8 +120,10 @@ async def feed(
     session: Annotated[AsyncSession, Depends(get_session)],
     limit: Annotated[int, Query(ge=1, le=50)] = 24,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+    # Поиск по названию; NUL отклоняем: PostgreSQL его не принимает (было бы 500).
+    q: Annotated[str, Query(max_length=100, pattern=r"^[^\x00]*$")] = "",
 ) -> list[VideoOut]:
-    return [VideoOut.build(v, name) for v, name in await list_feed(session, limit, offset)]
+    return [VideoOut.build(v, name) for v, name in await list_feed(session, limit, offset, q)]
 
 
 # Объявлен до /{video_id}: иначе "mine" попал бы в VideoId и дал 422.
@@ -239,6 +250,74 @@ async def thumbnail(
     )
 
 
+@router.get("/{video_id}/likes", response_model=LikesOut)
+async def get_likes(
+    video_id: VideoId,
+    user: Annotated[User | None, Depends(get_current_user_optional)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> LikesOut:
+    await _watchable(session, user, video_id)
+    return await _likes(session, video_id, user)
+
+
+@router.put("/{video_id}/like", response_model=LikesOut)
+async def like(
+    video_id: VideoId,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> LikesOut:
+    await _watchable(session, user, video_id)
+    await social.set_like(session, video_id, user, liked=True)
+    return await _likes(session, video_id, user)
+
+
+@router.delete("/{video_id}/like", response_model=LikesOut)
+async def unlike(
+    video_id: VideoId,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> LikesOut:
+    await _watchable(session, user, video_id)
+    await social.set_like(session, video_id, user, liked=False)
+    return await _likes(session, video_id, user)
+
+
+@router.get("/{video_id}/comments", response_model=list[CommentOut])
+async def get_comments(
+    video_id: VideoId,
+    user: Annotated[User | None, Depends(get_current_user_optional)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> list[CommentOut]:
+    await _watchable(session, user, video_id)
+    rows = await social.list_comments(session, video_id, limit, offset)
+    return [_comment_out(comment, username) for comment, username in rows]
+
+
+@router.post("/{video_id}/comments", status_code=201, response_model=CommentOut)
+async def add_comment(
+    video_id: VideoId,
+    data: CommentIn,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> CommentOut:
+    await _watchable(session, user, video_id)
+    comment = await social.add_comment(session, video_id, user, data.text)
+    return _comment_out(comment, user.username)
+
+
+async def _likes(session: AsyncSession, video_id: int, user: User | None) -> LikesOut:
+    count, liked = await social.like_state(session, video_id, user)
+    return LikesOut(count=count, liked=liked)
+
+
+def _comment_out(comment: Comment, username: str) -> CommentOut:
+    return CommentOut(
+        id=comment.id, username=username, text=comment.text, created_at=comment.created_at
+    )
+
+
 async def _own(session: AsyncSession, user: User, video_id: int) -> Video:
     video = await get_own_video(session, user, video_id)
     if video is None:
@@ -252,7 +331,16 @@ async def _playable(video_id: int, access_token: str | None) -> Video:
     # держала бы соединение из пула весь просмотр.
     async with SessionLocal() as session:
         user = await get_current_user_optional(session, access_token)
-        found = await get_visible_video(session, user, video_id)
+        return await _watchable(session, user, video_id)
+
+
+async def _watchable(session: AsyncSession, user: User | None, video_id: int) -> Video:
+    """Общее правило просмотра (без исключения «метаданные владельцу»), иначе 404.
+
+    Через него идут файл, превью, лайки и комментарии: кто не может смотреть,
+    тот не видит и не меняет ничего из этого.
+    """
+    found = await get_visible_video(session, user, video_id)
     if found is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     return found[0]

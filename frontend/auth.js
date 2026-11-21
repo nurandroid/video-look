@@ -1,5 +1,5 @@
-const form = document.querySelector("form");
-const message = document.querySelector(".error");
+const form = document.querySelector("main form");
+const message = document.querySelector("main .error");
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();

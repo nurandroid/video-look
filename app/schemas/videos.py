@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.db.models import Video, VideoStatus, Visibility
 
@@ -17,6 +18,30 @@ class VideoIn(BaseModel):
         if "\x00" in value:
             raise ValueError("NUL character is not allowed")
         return value
+
+
+class LikesOut(BaseModel):
+    count: int
+    liked: bool
+
+
+class CommentIn(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+    @field_validator("text")
+    @classmethod
+    def no_nul(cls, value: str) -> str:
+        # PostgreSQL не хранит NUL в тексте: без проверки клиент получил бы 500.
+        if "\x00" in value:
+            raise ValueError("NUL character is not allowed")
+        return value
+
+
+class CommentOut(BaseModel):
+    id: int
+    username: str
+    text: str
+    created_at: datetime
 
 
 class VisibilityIn(BaseModel):

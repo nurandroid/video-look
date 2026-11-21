@@ -1,7 +1,6 @@
 const PAGE_SIZE = 24;
 const rows = document.getElementById("rows");
 const more = document.getElementById("more");
-const JSON_HEADERS = { "Content-Type": "application/json" };
 const STATUS_TEXT = {
   uploaded: "Ожидает обработки",
   processing: "Обрабатывается",
@@ -15,16 +14,6 @@ const GRANT_ERRORS = {
   422: "Имя: от 1 до 30 символов",
 };
 let offset = 0;
-
-// Сессия могла истечь, пока страница открыта: любой 401 ведёт на вход.
-async function api(url, options) {
-  const resp = await fetch(url, options).catch(() => null);
-  if (resp && resp.status === 401) {
-    location.href = "/login.html";
-    return null;
-  }
-  return resp;
-}
 
 function cell(...children) {
   const td = el("td");

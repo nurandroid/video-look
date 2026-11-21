@@ -46,12 +46,12 @@ worker (тот же образ) ──> db (очередь = статус вид
 | users | id, username (уник. без учёта регистра), password_hash, role (user/moderator/admin), created_at | пароль — argon2 |
 | videos | id, owner_id → users, title, description, visibility (public/private), status (uploaded/processing/ready/failed/hidden), storage_key (оригинал, после `ready` — `video.mp4`), thumbnail_key, duration_s, processing_started_at, created_at | `hidden` ставит модератор |
 | video_access | video_id → videos, user_id → users, PK (video_id, user_id) | кому владелец разрешил приватное видео |
-| likes | user_id → users, video_id → videos, PK (user_id, video_id) | один лайк на пару |
+| likes | video_id → videos, user_id → users, PK (video_id, user_id) | один лайк на пару; `video_id` первым — тот же индекс считает лайки видео и отвечает «лайкнул ли я» |
 | comments | id, video_id → videos, user_id → users, text, created_at | без ответов |
 | subscriptions | subscriber_id → users, channel_id → users, PK (subscriber_id, channel_id) | канал = пользователь |
 | reports | id, video_id → videos, reporter_id → users, reason, status (open/resolved), created_at | жалобы для модерации |
 
-Индексы: `videos(owner_id)`, `videos(created_at)`, поиск по названию — `ILIKE` по `videos.title`, `comments(video_id)`. Плейлисты не включены (необязательная задача в конце).
+Индексы: `videos(owner_id)`, `videos(created_at)`, поиск по названию — `ILIKE` по `videos.title`, `comments(video_id, created_at)`. Плейлисты не включены (необязательная задача в конце).
 
 ## Безопасность (основное)
 

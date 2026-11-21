@@ -78,6 +78,44 @@ function videoCard(video, compact = false) {
   return card;
 }
 
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+// Сессия могла истечь, пока страница открыта: любой 401 ведёт на вход.
+async function api(url, options) {
+  const resp = await fetch(url, options).catch(() => null);
+  if (resp && resp.status === 401) {
+    location.href = "/login.html";
+    return null;
+  }
+  return resp;
+}
+
+// Один запрос на страницу: шапка и страница просмотра берут пользователя отсюда.
+const currentUser = fetch("/api/auth/me")
+  .then((resp) => (resp.ok ? resp.json() : null))
+  .catch(() => null);
+
+function searchForm() {
+  const form = el("form", "search");
+  form.setAttribute("role", "search");
+  const input = el("input");
+  input.placeholder = "Введите запрос";
+  input.maxLength = 100;
+  input.setAttribute("aria-label", "Поиск");
+  input.value = new URLSearchParams(location.search).get("search_query") || "";
+  const button = el("button");
+  button.type = "submit";
+  button.setAttribute("aria-label", "Найти");
+  button.append(icon("0 0 24 24", [["M10 3a7 7 0 1 0 4.2 12.6l5.1 5.1 1.4-1.4-5.1-5.1A7 7 0 0 0 10 3Zm0 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z", "currentColor"]]));
+  form.append(input, button);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const query = input.value.trim();
+    location.href = query ? "/results.html?" + new URLSearchParams({ search_query: query }) : "/";
+  });
+  return form;
+}
+
 async function initHeader() {
   const bar = document.querySelector(".topbar");
   const logo = el("a", "logo");
@@ -90,10 +128,10 @@ async function initHeader() {
     el("span", "", "video-look"),
   );
   const right = el("div", "topbar-right");
-  bar.replaceChildren(logo, right);
+  bar.replaceChildren(logo, searchForm(), right);
 
-  const resp = await fetch("/api/auth/me").catch(() => null);
-  if (!resp || !resp.ok) {
+  const me = await currentUser;
+  if (!me) {
     const signIn = el("a", "btn-signin");
     signIn.href = "/login.html";
     signIn.append(
@@ -103,7 +141,6 @@ async function initHeader() {
     right.append(signIn);
     return;
   }
-  const me = await resp.json();
   const create = el("a", "btn-create");
   create.href = "/upload.html";
   create.append(

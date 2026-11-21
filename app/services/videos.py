@@ -105,14 +105,24 @@ async def get_visible_video(
     return None
 
 
-async def list_feed(session: AsyncSession, limit: int, offset: int) -> list[tuple[Video, str]]:
-    rows = await session.execute(
+def escape_like(text: str) -> str:
+    """Экранирует \\, % и _ для ILIKE ... ESCAPE '\\': иначе «%» нашёл бы все видео."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+async def list_feed(
+    session: AsyncSession, limit: int, offset: int, q: str = ""
+) -> list[tuple[Video, str]]:
+    """Готовые публичные видео; с q -- только те, в названии которых есть q."""
+    query = (
         select(Video, User.username)
         .join(User, User.id == Video.owner_id)
         .where(Video.status == VideoStatus.ready, Video.visibility == Visibility.public)
-        .order_by(Video.created_at.desc(), Video.id.desc())
-        .limit(limit)
-        .offset(offset)
+    )
+    if q := q.strip():
+        query = query.where(Video.title.ilike(f"%{escape_like(q)}%", escape="\\"))
+    rows = await session.execute(
+        query.order_by(Video.created_at.desc(), Video.id.desc()).limit(limit).offset(offset)
     )
     return [(video, username) for video, username in rows]
 

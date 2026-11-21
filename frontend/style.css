@@ -15,6 +15,10 @@ button { font: inherit; cursor: pointer; }
 .topbar { position: sticky; top: 0; z-index: 10; height: 56px; padding: 0 16px; background: var(--bg); display: flex; align-items: center; justify-content: space-between; }
 .logo { display: flex; align-items: center; gap: 4px; color: var(--text); text-decoration: none; font-size: 20px; font-weight: 700; letter-spacing: -0.5px; }
 .logo svg { width: 30px; height: 21px; }
+.search { flex: 0 1 640px; flex-direction: row; gap: 0; margin: 0 16px; min-width: 0; }
+.search input { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; padding: 0 16px; border: 1px solid #303030; border-radius: 20px 0 0 20px; background: #121212; font-size: 16px; }
+.search button { flex: none; width: 64px; height: 40px; padding: 0; border: 1px solid #303030; border-left: 0; border-radius: 0 20px 20px 0; background: #222; color: var(--text); display: flex; align-items: center; justify-content: center; }
+.search svg { width: 22px; height: 22px; }
 .topbar-right { position: relative; display: flex; align-items: center; gap: 12px; }
 .btn-signin, .btn-create { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; font-weight: 500; text-decoration: none; }
 .btn-signin { color: var(--accent); border: 1px solid #3f3f3f; }
@@ -63,6 +67,28 @@ progress { width: 100%; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .collapsed .text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .toggle { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--text); font-weight: 500; }
+.owner-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.like { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--surface); color: var(--text); font-size: 14px; font-weight: 500; }
+.like:hover { background: #3f3f3f; }
+.like svg { width: 22px; height: 22px; }
+.like path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.like.liked path { fill: currentColor; }
+.comments h2 { margin: 24px 0 0; font-size: 20px; }
+.comment-form { flex-direction: row; align-items: flex-start; gap: 12px; margin: 16px 0 24px; }
+.comment-input { flex: 1; min-width: 0; }
+.comment-input textarea { display: block; width: 100%; box-sizing: border-box; padding: 4px 0; border: 0; border-bottom: 1px solid #3f3f3f; border-radius: 0; background: none; font: inherit; font-size: 14px; resize: vertical; }
+.comment-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.comment-actions button { padding: 8px 16px; border-radius: 18px; font-size: 14px; }
+.comment-actions .btn-text { background: none; color: var(--text); }
+.comment { display: flex; gap: 12px; margin-bottom: 16px; }
+.comment > div { min-width: 0; }
+.comment-head { display: flex; align-items: baseline; gap: 6px; margin: 0 0 2px; font-size: 13px; }
+.comment-author { font-weight: 500; }
+.comment-text { margin: 0; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.results { max-width: 1100px; margin: 0 auto; padding: 16px 24px; }
+.results .compact { gap: 16px; margin-bottom: 16px; }
+.results .compact .thumb { width: 360px; height: 202px; border-radius: 12px; }
+.results .compact .title { font-size: 18px; line-height: 26px; }
 .compact { display: flex; gap: 8px; margin-bottom: 8px; }
 .compact .thumb { flex: none; width: 168px; height: 94px; border-radius: 8px; }
 .compact .card-info { margin-top: 0; }

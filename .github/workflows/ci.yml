@@ -50,5 +50,13 @@ jobs:
       - name: Mypy
         run: uv run mypy app
 
+      # Любой skipped -- ошибка: иначе без ffmpeg тесты обработки молча пропустятся.
+      # shell: bash явно -- только так GitHub включает pipefail и не теряет код pytest.
       - name: Pytest
-        run: uv run pytest
+        shell: bash
+        run: |
+          uv run pytest -rs | tee pytest.log
+          if grep -Eq '[0-9]+ skipped' pytest.log; then
+            echo "::error::pytest skipped tests"
+            exit 1
+          fi

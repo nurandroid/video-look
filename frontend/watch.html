@@ -12,12 +12,34 @@
     <div class="primary">
       <video class="player" id="player" controls preload="metadata"></video>
       <h1 class="watch-title" id="title"></h1>
-      <div class="owner" id="owner"></div>
+      <div class="owner-row">
+        <div class="owner" id="owner"></div>
+        <button class="like" id="like" type="button" aria-label="Нравится" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v11H3V10h4Zm2 11V10l4.5-7a2 2 0 0 1 3.5 1.8L16 9h5a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 19.6 21H9Z"/></svg>
+          <span id="like-count">0</span>
+        </button>
+      </div>
       <div class="description collapsed" id="description">
         <p class="date" id="date"></p>
         <p class="text" id="text"></p>
         <button class="toggle" id="toggle" type="button" hidden>Ещё</button>
       </div>
+      <section class="comments">
+        <h2>Комментарии</h2>
+        <form class="comment-form" id="comment-form" hidden>
+          <div class="comment-input">
+            <textarea id="comment-text" rows="1" maxlength="2000" placeholder="Введите комментарий" aria-label="Комментарий"></textarea>
+            <div class="comment-actions" id="comment-actions" hidden>
+              <button class="btn-text" id="comment-cancel" type="button">Отмена</button>
+              <button type="submit">Оставить комментарий</button>
+            </div>
+            <p class="error" id="comment-error"></p>
+          </div>
+        </form>
+        <p id="comment-login" hidden><a href="/login.html">Войдите, чтобы оставить комментарий</a></p>
+        <div id="comment-list"></div>
+        <button class="more" id="comments-more" type="button" hidden>Показать ещё</button>
+      </section>
     </div>
     <aside class="secondary" id="next"></aside>
   </main>
