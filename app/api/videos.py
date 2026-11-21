@@ -1,17 +1,28 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
+from starlette.types import Receive, Scope, Send
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_current_user_optional
 from app.config import settings
 from app.db.models import User, Video
-from app.db.session import get_session
+from app.db.session import SessionLocal, get_session
 from app.schemas.videos import VideoIn, VideoOut
-from app.services.videos import TooLarge, UnsupportedType, create_video, get_visible_video
+from app.services import storage
+from app.services.videos import (
+    RangeNotSatisfiable,
+    TooLarge,
+    UnsupportedType,
+    create_video,
+    get_visible_video,
+    list_feed,
+    parse_range,
+)
 
 router = APIRouter(prefix="/api/videos", tags=["videos"])
 
@@ -20,13 +31,35 @@ router = APIRouter(prefix="/api/videos", tags=["videos"])
 # отклонялся бы.
 ENVELOPE_SLACK = 64 * 1024
 
+# Любое «нет» -- одинаковый 404: по ответу нельзя узнать, существует ли видео.
+NOT_FOUND = "Video not found"
+FILE_HEADERS = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private"}
+# Столбец id -- int4: за пределами диапазона видео быть не может, а asyncpg упал бы с 500.
+VideoId = Annotated[int, Path(ge=1, le=2**31 - 1)]
+
+
+class ClosingStreamingResponse(StreamingResponse):
+    """Закрывает итератор тела и при обрыве клиента.
+
+    Starlette в этом случае aclose() не вызывает: поток S3 остался бы открытым
+    до сборки мусора.
+    """
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            aclose = getattr(self.body_iterator, "aclose", None)
+            if aclose is not None:
+                await aclose()
+
 
 @router.post("", status_code=201, response_model=VideoOut)
 async def upload_video(
     request: Request,
     user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_session)],
-) -> Video:
+) -> VideoOut:
     max_bytes = settings.max_upload_mb * 1024 * 1024
     # Лимит проверяется по заголовку до чтения тела. FastAPI с File()/Form() читает
     # тело раньше любых проверок, поэтому multipart разбирается здесь вручную.
@@ -55,22 +88,91 @@ async def upload_video(
         if file.size is None:
             raise HTTPException(status_code=400, detail="Cannot determine file size")
         try:
-            return await create_video(
+            video = await create_video(
                 session, user, data, file.file, file.filename, file.size, max_bytes
             )
         except UnsupportedType:
             raise HTTPException(status_code=415, detail="Unsupported file type") from None
         except TooLarge:
             raise HTTPException(status_code=413, detail="File too large") from None
+    return VideoOut.build(video, user.username)
+
+
+@router.get("", response_model=list[VideoOut])
+async def feed(
+    session: Annotated[AsyncSession, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 24,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> list[VideoOut]:
+    return [VideoOut.build(v, name) for v, name in await list_feed(session, limit, offset)]
 
 
 @router.get("/{video_id}", response_model=VideoOut)
 async def get_video(
-    video_id: int,
-    user: Annotated[User, Depends(get_current_user)],
+    video_id: VideoId,
+    user: Annotated[User | None, Depends(get_current_user_optional)],
     session: Annotated[AsyncSession, Depends(get_session)],
-) -> Video:
-    video = await get_visible_video(session, user, video_id)
-    if video is None:
-        raise HTTPException(status_code=404, detail="Video not found")
-    return video
+) -> VideoOut:
+    found = await get_visible_video(session, user, video_id, metadata=True)
+    if found is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return VideoOut.build(*found)
+
+
+@router.get("/{video_id}/stream")
+async def stream_video(
+    video_id: VideoId,
+    request: Request,
+    access_token: Annotated[str | None, Cookie()] = None,
+) -> StreamingResponse:
+    video = await _playable(video_id, access_token)
+    size = await storage.object_size(video.storage_key)
+    headers = {"Accept-Ranges": "bytes", **FILE_HEADERS}
+    try:
+        byte_range = parse_range(request.headers.get("range"), size)
+    except RangeNotSatisfiable:
+        raise HTTPException(
+            status_code=416,
+            detail="Range not satisfiable",
+            headers={"Content-Range": f"bytes */{size}", **headers},
+        ) from None
+    if byte_range is None:
+        status, length = 200, size
+    else:
+        start, end = byte_range
+        status, length = 206, end - start + 1
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    headers["Content-Length"] = str(length)
+    return ClosingStreamingResponse(
+        storage.stream_object(video.storage_key, byte_range),
+        status_code=status,
+        headers=headers,
+        media_type="video/mp4",
+    )
+
+
+@router.get("/{video_id}/thumbnail")
+async def thumbnail(
+    video_id: VideoId,
+    access_token: Annotated[str | None, Cookie()] = None,
+) -> StreamingResponse:
+    video = await _playable(video_id, access_token)
+    if video.thumbnail_key is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return ClosingStreamingResponse(
+        storage.stream_object(video.thumbnail_key, None),
+        headers=FILE_HEADERS,
+        media_type="image/jpeg",
+    )
+
+
+async def _playable(video_id: int, access_token: str | None) -> Video:
+    # Своя сессия вместо Depends(get_session): зависимость (и сессия внутри
+    # get_current_user_optional) закрылась бы только после отдачи всего файла и
+    # держала бы соединение из пула весь просмотр.
+    async with SessionLocal() as session:
+        user = await get_current_user_optional(session, access_token)
+        found = await get_visible_video(session, user, video_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return found[0]

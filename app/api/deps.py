@@ -11,12 +11,18 @@ from app.services.auth import decode_token
 COOKIE_NAME = "access_token"
 
 
-async def get_current_user(
+async def get_current_user_optional(
     session: Annotated[AsyncSession, Depends(get_session)],
     access_token: Annotated[str | None, Cookie()] = None,
-) -> User:
+) -> User | None:
+    """Аноним (None) без cookie, с невалидным токеном или для удалённого пользователя."""
     user_id = decode_token(access_token) if access_token else None
-    user = await session.get(User, user_id) if user_id is not None else None
+    return await session.get(User, user_id) if user_id is not None else None
+
+
+async def get_current_user(
+    user: Annotated[User | None, Depends(get_current_user_optional)],
+) -> User:
     if user is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
     return user

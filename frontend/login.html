@@ -7,7 +7,8 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main>
+  <header class="topbar"></header>
+  <main class="form-page">
     <h1>Вход</h1>
     <form data-endpoint="/api/auth/login">
       <input name="username" placeholder="Логин" autocomplete="username" required>
@@ -17,6 +18,7 @@
     </form>
     <p><a href="/register.html">Регистрация</a></p>
   </main>
+  <script src="/header.js"></script>
   <script src="/auth.js"></script>
 </body>
 </html>

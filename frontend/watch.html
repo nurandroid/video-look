@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>video-look</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar"></header>
+  <main class="watch" id="watch" hidden>
+    <div class="primary">
+      <video class="player" id="player" controls preload="metadata"></video>
+      <h1 class="watch-title" id="title"></h1>
+      <div class="owner" id="owner"></div>
+      <div class="description collapsed" id="description">
+        <p class="date" id="date"></p>
+        <p class="text" id="text"></p>
+        <button class="toggle" id="toggle" type="button" hidden>Ещё</button>
+      </div>
+    </div>
+    <aside class="secondary" id="next"></aside>
+  </main>
+  <div class="empty" id="unavailable" hidden>
+    <h1>Видео недоступно</h1>
+    <p><a href="/">На главную</a></p>
+  </div>
+  <script src="/header.js"></script>
+  <script src="/watch.js"></script>
+</body>
+</html>

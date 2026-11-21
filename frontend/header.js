@@ -1,0 +1,133 @@
+// Шапка всех страниц и общие помощники карточек видео.
+// Данные с сервера выводятся только через textContent: innerHTML здесь не используется.
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function icon(viewBox, paths) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", viewBox);
+  svg.setAttribute("aria-hidden", "true");
+  for (const [d, fill] of paths) {
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("fill", fill);
+    svg.append(path);
+  }
+  return svg;
+}
+
+function avatar(name, tag = "span") {
+  return el(tag, "avatar", (name || "?")[0]);
+}
+
+function formatDuration(seconds) {
+  const s = Math.round(seconds);
+  const pad = (n) => String(n).padStart(2, "0");
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+const UNITS = [
+  ["year", 31536000],
+  ["month", 2592000],
+  ["week", 604800],
+  ["day", 86400],
+  ["hour", 3600],
+  ["minute", 60],
+];
+const relative = new Intl.RelativeTimeFormat("ru");
+
+function timeAgo(iso) {
+  const seconds = (new Date(iso) - Date.now()) / 1000;
+  for (const [unit, size] of UNITS) {
+    if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
+  }
+  return "только что";
+}
+
+function videoCard(video, compact = false) {
+  const card = el("a", compact ? "card compact" : "card");
+  card.href = "/watch.html?v=" + Number(video.id);
+  const thumb = el("div", "thumb");
+  if (video.thumbnail_url) {
+    const img = el("img");
+    img.src = video.thumbnail_url;
+    img.alt = "";
+    img.loading = "lazy";
+    thumb.append(img);
+  }
+  if (video.duration_s) thumb.append(el("span", "duration", formatDuration(video.duration_s)));
+  const text = el("div");
+  text.append(
+    el("h3", "title", video.title),
+    el("p", "meta", video.owner_username),
+    el("p", "meta", timeAgo(video.created_at)),
+  );
+  const info = el("div", "card-info");
+  if (!compact) info.append(avatar(video.owner_username));
+  info.append(text);
+  card.append(thumb, info);
+  return card;
+}
+
+async function initHeader() {
+  const bar = document.querySelector(".topbar");
+  const logo = el("a", "logo");
+  logo.href = "/";
+  logo.append(
+    icon("0 0 30 21", [
+      ["M3 0h24a3 3 0 0 1 3 3v15a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3Z", "#ff0000"],
+      ["M12 6v9l8-4.5Z", "#fff"],
+    ]),
+    el("span", "", "video-look"),
+  );
+  const right = el("div", "topbar-right");
+  bar.replaceChildren(logo, right);
+
+  const resp = await fetch("/api/auth/me").catch(() => null);
+  if (!resp || !resp.ok) {
+    const signIn = el("a", "btn-signin");
+    signIn.href = "/login.html";
+    signIn.append(
+      icon("0 0 24 24", [["M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 11c4.4 0 8 2 8 4.5V21H4v-2.5C4 16 7.6 14 12 14Z", "currentColor"]]),
+      "Войти",
+    );
+    right.append(signIn);
+    return;
+  }
+  const me = await resp.json();
+  const create = el("a", "btn-create");
+  create.href = "/upload.html";
+  create.append(
+    icon("0 0 24 24", [["M3 6h12a1 1 0 0 1 1 1v3.5l5-3.5v10l-5-3.5V17a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm5 2.5v2.5H5.5v2H8v2.5h2V13h2.5v-2H10V8.5Z", "currentColor"]]),
+    "Создать",
+  );
+  const button = avatar(me.username, "button");
+  button.type = "button";
+  button.setAttribute("aria-label", "Меню аккаунта");
+  const menu = el("div", "menu");
+  menu.hidden = true;
+  const logout = el("button", "", "Выйти");
+  logout.type = "button";
+  logout.addEventListener("click", async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+    location.href = "/";
+  });
+  menu.append(el("p", "", me.username), logout);
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    menu.hidden = !menu.hidden;
+  });
+  document.addEventListener("click", () => (menu.hidden = true));
+  right.append(create, button, menu);
+}
+
+initHeader();

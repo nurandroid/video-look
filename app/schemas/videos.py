@@ -1,8 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 
-from app.db.models import VideoStatus, Visibility
+from app.db.models import Video, VideoStatus, Visibility
 
 
 class VideoIn(BaseModel):
@@ -20,13 +20,33 @@ class VideoIn(BaseModel):
 
 
 class VideoOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: int
     owner_id: int
+    owner_username: str
     title: str
     description: str
     visibility: Visibility
     status: VideoStatus
     size_bytes: int
+    duration_s: float | None
     created_at: datetime
+    stream_url: str
+    thumbnail_url: str | None
+
+    @classmethod
+    def build(cls, video: Video, owner_username: str) -> "VideoOut":
+        # Ключи S3 (storage_key, thumbnail_key) наружу не отдаются: только адреса API.
+        return cls(
+            id=video.id,
+            owner_id=video.owner_id,
+            owner_username=owner_username,
+            title=video.title,
+            description=video.description,
+            visibility=Visibility(video.visibility),
+            status=VideoStatus(video.status),
+            size_bytes=video.size_bytes,
+            duration_s=video.duration_s,
+            created_at=video.created_at,
+            stream_url=f"/api/videos/{video.id}/stream",
+            thumbnail_url=f"/api/videos/{video.id}/thumbnail" if video.thumbnail_key else None,
+        )

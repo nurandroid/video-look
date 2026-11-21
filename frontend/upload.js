@@ -33,6 +33,12 @@ async function pollStatus(id) {
     if (resp.ok) {
       const { status } = await resp.json();
       show("Статус видео: " + status, true);
+      if (status === "ready") {
+        const link = document.createElement("a");
+        link.href = "/watch.html?v=" + Number(id);
+        link.textContent = "Смотреть";
+        message.append(" ", link);
+      }
       if (FINAL_STATUSES.includes(status)) return;
     }
   } catch {}

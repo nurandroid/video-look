@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import AsyncIterator
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -8,6 +9,8 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from app.config import settings
+
+CHUNK_SIZE = 1024 * 1024
 
 
 @lru_cache
@@ -66,3 +69,31 @@ async def download_object(key: str, path: Path) -> None:
 
 async def delete_object(key: str) -> None:
     await asyncio.to_thread(_delete, key)
+
+
+def _size(key: str) -> int:
+    return int(_client().head_object(Bucket=settings.s3_bucket, Key=key)["ContentLength"])
+
+
+def _get(key: str, byte_range: tuple[int, int] | None) -> Any:
+    extra = {"Range": f"bytes={byte_range[0]}-{byte_range[1]}"} if byte_range else {}
+    return _client().get_object(Bucket=settings.s3_bucket, Key=key, **extra)["Body"]
+
+
+async def object_size(key: str) -> int:
+    return await asyncio.to_thread(_size, key)
+
+
+async def stream_object(key: str, byte_range: tuple[int, int] | None) -> AsyncIterator[bytes]:
+    """Объект или диапазон (включительно) кусками по CHUNK_SIZE.
+
+    Range уходит в сам S3: из хранилища читается только запрошенный кусок.
+    """
+    body = await asyncio.to_thread(_get, key, byte_range)
+    try:
+        while chunk := await asyncio.to_thread(body.read, CHUNK_SIZE):
+            yield chunk
+    finally:
+        # Обрыв клиента: исключение или отмена в ожидании чтения, либо aclose()
+        # генератора при его сборке -- соединение с S3 закрывается в любом случае.
+        body.close()

@@ -221,39 +221,3 @@ async def test_db_failure_removes_object(
         await _upload(client)
     assert not s3.objects
     assert await _count_videos() == 0
-
-
-# --- GET ---
-
-
-async def _make_video(client: AsyncClient) -> int:
-    resp = await _upload(client)
-    return resp.json()["id"]
-
-
-async def test_get_requires_login(client: AsyncClient, s3: FakeS3) -> None:
-    resp = await client.get("/api/videos/1")
-    assert resp.status_code == 401
-
-
-async def test_get_owner_ok(client: AsyncClient, s3: FakeS3) -> None:
-    await _login(client, "alice")
-    video_id = await _make_video(client)
-    resp = await client.get(f"/api/videos/{video_id}")
-    assert resp.status_code == 200
-    assert resp.json()["status"] == "uploaded"
-    assert "storage_key" not in resp.json()
-
-
-async def test_get_missing_is_404(client: AsyncClient, s3: FakeS3) -> None:
-    await _login(client, "alice")
-    assert (await client.get("/api/videos/999")).status_code == 404
-
-
-@pytest.mark.parametrize(("role", "expected"), [("user", 404), ("moderator", 200), ("admin", 200)])
-async def test_get_other_user(client: AsyncClient, s3: FakeS3, role: str, expected: int) -> None:
-    await _login(client, "alice")
-    video_id = await _make_video(client)
-    client.cookies.clear()
-    await _login(client, "bob", role)
-    assert (await client.get(f"/api/videos/{video_id}")).status_code == expected

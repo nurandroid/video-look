@@ -228,5 +228,6 @@ async def test_admin_cannot_demote_self(client: AsyncClient) -> None:
 
 
 async def test_static_pages_and_docs(client: AsyncClient) -> None:
-    for path in ("/login.html", "/register.html", "/style.css", "/auth.js", "/docs"):
+    pages = ("/", "/watch.html", "/header.js", "/login.html", "/register.html", "/style.css")
+    for path in (*pages, "/auth.js", "/docs"):
         assert (await client.get(path)).status_code == 200, path

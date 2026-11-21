@@ -20,8 +20,7 @@ form.addEventListener("submit", async (event) => {
           : data.detail || "Ошибка";
       return;
     }
-    message.className = "error ok";
-    message.textContent = "Вы вошли как " + data.username;
+    location.href = "/";
   } catch {
     message.textContent = "Сервер недоступен";
   }

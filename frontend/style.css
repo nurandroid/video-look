@@ -1,11 +1,74 @@
-body { background: #0f0f0f; color: #f1f1f1; font-family: system-ui, sans-serif; margin: 0; }
-main { max-width: 320px; margin: 15vh auto; padding: 0 16px; }
-h1 { font-size: 1.4rem; }
+:root {
+  --bg: #0f0f0f;
+  --text: #f1f1f1;
+  --muted: #aaa;
+  --surface: #272727;
+  --accent: #3ea6ff;
+}
+body { background: var(--bg); color: var(--text); font-family: Roboto, Arial, sans-serif; margin: 0; }
+a { color: var(--accent); }
+button { font: inherit; cursor: pointer; }
+/* Иначе display у классов ниже перекрывает атрибут hidden. */
+[hidden] { display: none !important; }
+
+/* Шапка */
+.topbar { position: sticky; top: 0; z-index: 10; height: 56px; padding: 0 16px; background: var(--bg); display: flex; align-items: center; justify-content: space-between; }
+.logo { display: flex; align-items: center; gap: 4px; color: var(--text); text-decoration: none; font-size: 20px; font-weight: 700; letter-spacing: -0.5px; }
+.logo svg { width: 30px; height: 21px; }
+.topbar-right { position: relative; display: flex; align-items: center; gap: 12px; }
+.btn-signin, .btn-create { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; font-weight: 500; text-decoration: none; }
+.btn-signin { color: var(--accent); border: 1px solid #3f3f3f; }
+.btn-create { color: var(--text); background: var(--surface); }
+.btn-signin svg, .btn-create svg { width: 22px; height: 22px; }
+.avatar { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0; background: #5c6bc0; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; text-transform: uppercase; }
+.menu { position: absolute; top: 44px; right: 0; min-width: 200px; padding: 8px 0; border-radius: 12px; background: var(--surface); }
+.menu p { margin: 0; padding: 8px 16px; font-weight: 500; }
+.menu button { width: 100%; padding: 10px 16px; border: 0; background: none; color: var(--text); text-align: left; }
+.menu button:hover { background: #3f3f3f; }
+
+/* Формы: вход, регистрация, загрузка */
+.form-page { max-width: 320px; margin: 10vh auto; padding: 0 16px; }
+.form-page h1 { font-size: 1.4rem; }
 form { display: flex; flex-direction: column; gap: 12px; }
-input, button, textarea, select { padding: 10px; border-radius: 6px; border: 1px solid #3f3f3f; font-size: 1rem; }
+input, textarea, select, form button { padding: 10px; border-radius: 6px; border: 1px solid #3f3f3f; font-size: 1rem; }
 input, textarea, select { background: #1f1f1f; color: inherit; }
+form button { background: var(--accent); color: var(--bg); border: 0; }
 progress { width: 100%; }
-button { background: #3ea6ff; color: #0f0f0f; border: 0; cursor: pointer; }
 .error { color: #ff6b6b; min-height: 1.2em; margin: 0; }
 .error.ok { color: #6bdc8b; }
-a { color: #3ea6ff; }
+
+/* Карточки видео */
+.feed { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 40px 16px; padding: 24px; }
+.card { display: block; color: inherit; text-decoration: none; }
+.thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--surface); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.duration { position: absolute; right: 6px; bottom: 6px; padding: 1px 4px; border-radius: 4px; background: rgba(0, 0, 0, 0.8); color: #fff; font-size: 12px; font-weight: 500; }
+.card-info { display: flex; gap: 12px; margin-top: 12px; }
+.card-info > div { min-width: 0; }
+.title { margin: 0 0 4px; font-size: 16px; font-weight: 500; line-height: 22px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { margin: 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+.more { display: block; margin: 0 auto 32px; padding: 8px 16px; border: 1px solid #3f3f3f; border-radius: 18px; background: none; color: var(--accent); }
+.empty { margin-top: 15vh; text-align: center; color: var(--muted); }
+
+/* Страница просмотра */
+.watch { display: flex; gap: 24px; max-width: 1750px; margin: 0 auto; padding: 24px; }
+.primary { flex: 1; min-width: 0; }
+.secondary { flex: none; width: 400px; }
+.player { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; background: #000; }
+.watch-title { margin: 12px 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.owner { display: flex; align-items: center; gap: 12px; font-weight: 500; }
+.description { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--surface); font-size: 14px; line-height: 20px; }
+.description p { margin: 0; }
+.date { font-weight: 500; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.collapsed .text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.toggle { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--text); font-weight: 500; }
+.compact { display: flex; gap: 8px; margin-bottom: 8px; }
+.compact .thumb { flex: none; width: 168px; height: 94px; border-radius: 8px; }
+.compact .card-info { margin-top: 0; }
+.compact .title { font-size: 14px; line-height: 20px; }
+.compact .meta { font-size: 12px; line-height: 18px; }
+@media (max-width: 999px) {
+  .watch { flex-direction: column; }
+  .secondary { width: auto; }
+}
