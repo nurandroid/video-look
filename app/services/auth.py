@@ -62,8 +62,16 @@ def decode_token(token: str) -> int | None:
         return None
 
 
+async def find_user_by_username(session: AsyncSession, username: str) -> User | None:
+    """Без учёта регистра, по индексу lower(username)."""
+    if "\x00" in username:
+        # PostgreSQL не принимает NUL в тексте (было бы 500), а такого имени быть не может.
+        return None
+    return await session.scalar(select(User).where(func.lower(User.username) == username.lower()))
+
+
 async def authenticate(session: AsyncSession, username: str, password: str) -> User | None:
-    user = await session.scalar(select(User).where(func.lower(User.username) == username.lower()))
+    user = await find_user_by_username(session, username)
     if user is None:
         await asyncio.to_thread(verify_password, password, _DUMMY_HASH)
         return None

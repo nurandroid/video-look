@@ -137,14 +137,15 @@ VISIBILITIES = ["public", "private"]
 
 def _expected(viewer: str, visibility: str, status: str, endpoint: str) -> int:
     owner = viewer == "owner"
-    if status == "ready" and (visibility == "public" or owner):
+    # Выданный доступ открывает только готовое видео; метаданные в любом статусе -- владельцу.
+    if status == "ready" and (visibility == "public" or viewer in ("owner", "granted")):
         return 200
     if owner and endpoint == "":
         return 200  # метаданные владельцу в любом статусе
     return 404
 
 
-@pytest.mark.parametrize("viewer", ["anon", "user", "moderator", "admin", "owner"])
+@pytest.mark.parametrize("viewer", ["anon", "user", "moderator", "admin", "granted", "owner"])
 async def test_access_table(client: AsyncClient, s3: FakeS3Client, viewer: str) -> None:
     owner_id = await _login(client, "alice")
     videos = {
@@ -154,6 +155,15 @@ async def test_access_table(client: AsyncClient, s3: FakeS3Client, viewer: str) 
     }
     if viewer == "anon":
         client.cookies.clear()
+    elif viewer == "granted":
+        bob = await _login(client, "bob")
+        async with engine.begin() as conn:
+            await conn.execute(
+                text("INSERT INTO video_access (video_id, user_id) SELECT id, :u FROM videos"),
+                {"u": bob},
+            )
+        feed = {v["id"] for v in (await client.get("/api/videos")).json()}
+        assert feed == {videos["public", "ready"]}  # приватного в ленте нет и с доступом
     elif viewer != "owner":
         await _login(client, "bob", viewer)
     missing = await client.get("/api/videos/999999")

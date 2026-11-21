@@ -1,14 +1,17 @@
 import logging
 import re
 import uuid
+from datetime import datetime
 from typing import BinaryIO
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import User, Video, VideoStatus, Visibility
+from app.db.models import User, Video, VideoAccess, VideoStatus, Visibility
 from app.schemas.videos import VideoIn
 from app.services import storage
+from app.services.auth import UserNotFound, find_user_by_username
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +23,10 @@ class UnsupportedType(Exception):
 
 
 class TooLarge(Exception):
+    pass
+
+
+class CannotGrantSelf(Exception):
     pass
 
 
@@ -72,9 +79,10 @@ async def get_visible_video(
 ) -> tuple[Video, str] | None:
     """Видео и имя автора, если пользователю его можно показать, иначе None (-> 404).
 
-    Готовое публичное — всем, готовое приватное — только владельцу. Роль модератора
-    и админа ничего не добавляет. Единственное исключение: владелец получает
-    метаданные (metadata=True) в любом статусе, чтобы видеть ход обработки.
+    Единое правило для метаданных, файла и превью. Готовое публичное — всем, готовое
+    приватное — владельцу и тем, кому он выдал доступ. Роль модератора и админа ничего
+    не добавляет. Единственное исключение: владелец получает метаданные
+    (metadata=True) в любом статусе, чтобы видеть ход обработки.
     """
     row = (
         await session.execute(
@@ -90,6 +98,10 @@ async def get_visible_video(
     ready = video.status == VideoStatus.ready
     if (ready and (video.visibility == Visibility.public or is_owner)) or (is_owner and metadata):
         return video, username
+    # В video_access смотрим только для готового приватного и не-владельца.
+    if ready and user is not None and not is_owner:
+        if await session.get(VideoAccess, (video.id, user.id)) is not None:
+            return video, username
     return None
 
 
@@ -103,6 +115,79 @@ async def list_feed(session: AsyncSession, limit: int, offset: int) -> list[tupl
         .offset(offset)
     )
     return [(video, username) for video, username in rows]
+
+
+async def get_own_video(session: AsyncSession, user: User, video_id: int) -> Video | None:
+    """Видео для управления: только владельцу, в любом статусе (иначе None -> 404)."""
+    video = await session.get(Video, video_id)
+    return video if video is not None and video.owner_id == user.id else None
+
+
+async def list_mine(session: AsyncSession, user: User, limit: int, offset: int) -> list[Video]:
+    rows = await session.scalars(
+        select(Video)
+        .where(Video.owner_id == user.id)
+        .order_by(Video.created_at.desc(), Video.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(rows)
+
+
+async def set_visibility(session: AsyncSession, video: Video, visibility: Visibility) -> None:
+    # Выданные доступы не трогаем: вернётся в private -- список снова действует.
+    video.visibility = visibility.value
+    await session.commit()
+
+
+async def list_access(session: AsyncSession, video: Video) -> list[tuple[str, datetime]]:
+    rows = await session.execute(
+        select(User.username, VideoAccess.created_at)
+        .join(User, User.id == VideoAccess.user_id)
+        .where(VideoAccess.video_id == video.id)
+        .order_by(func.lower(User.username))
+    )
+    return [(username, created_at) for username, created_at in rows]
+
+
+async def grant_access(
+    session: AsyncSession, video: Video, username: str
+) -> tuple[str, datetime, bool]:
+    """(имя, когда выдан, создан ли сейчас). Повторная выдача -- не ошибка."""
+    target = await find_user_by_username(session, username)
+    if target is None:
+        raise UserNotFound
+    if target.id == video.owner_id:
+        raise CannotGrantSelf
+    # ON CONFLICT: одновременные выдачи не упираются в первичный ключ с 500.
+    created_at = await session.scalar(
+        insert(VideoAccess)
+        .values(video_id=video.id, user_id=target.id)
+        .on_conflict_do_nothing()
+        .returning(VideoAccess.created_at)
+    )
+    created = created_at is not None
+    if created_at is None:
+        created_at = await session.scalar(
+            select(VideoAccess.created_at).where(
+                VideoAccess.video_id == video.id, VideoAccess.user_id == target.id
+            )
+        )
+    await session.commit()
+    assert created_at is not None
+    return target.username, created_at, created
+
+
+async def revoke_access(session: AsyncSession, video: Video, username: str) -> None:
+    """Идемпотентно: нет доступа или пользователя -- тоже успех."""
+    target = await find_user_by_username(session, username)
+    if target is not None:
+        await session.execute(
+            delete(VideoAccess).where(
+                VideoAccess.video_id == video.id, VideoAccess.user_id == target.id
+            )
+        )
+        await session.commit()
 
 
 class RangeNotSatisfiable(Exception):

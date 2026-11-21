@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Мои видео — video-look</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar"></header>
+  <main class="studio">
+    <h1>Мои видео</h1>
+    <table id="table" hidden>
+      <thead>
+        <tr><th>Видео</th><th>Статус</th><th>Дата</th><th>Видимость</th><th></th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <button class="more" id="more" type="button" hidden>Показать ещё</button>
+    <div class="empty" id="empty" hidden>
+      <p>Вы ещё не загрузили ни одного видео</p>
+      <p><a href="/upload.html">Загрузить видео</a></p>
+    </div>
+  </main>
+  <script src="/header.js"></script>
+  <script src="/my.js"></script>
+</body>
+</html>

@@ -37,7 +37,10 @@ async function pollStatus(id) {
         const link = document.createElement("a");
         link.href = "/watch.html?v=" + Number(id);
         link.textContent = "Смотреть";
-        message.append(" ", link);
+        const mine = document.createElement("a");
+        mine.href = "/my.html";
+        mine.textContent = "Мои видео";
+        message.append(" ", link, " ", mine);
       }
       if (FINAL_STATUSES.includes(status)) return;
     }

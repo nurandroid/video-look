@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
@@ -12,16 +12,24 @@ from app.api.deps import get_current_user, get_current_user_optional
 from app.config import settings
 from app.db.models import User, Video
 from app.db.session import SessionLocal, get_session
-from app.schemas.videos import VideoIn, VideoOut
+from app.schemas.videos import AccessIn, AccessOut, VideoIn, VideoOut, VisibilityIn
 from app.services import storage
+from app.services.auth import UserNotFound
 from app.services.videos import (
+    CannotGrantSelf,
     RangeNotSatisfiable,
     TooLarge,
     UnsupportedType,
     create_video,
+    get_own_video,
     get_visible_video,
+    grant_access,
+    list_access,
     list_feed,
+    list_mine,
     parse_range,
+    revoke_access,
+    set_visibility,
 )
 
 router = APIRouter(prefix="/api/videos", tags=["videos"])
@@ -107,6 +115,18 @@ async def feed(
     return [VideoOut.build(v, name) for v, name in await list_feed(session, limit, offset)]
 
 
+# Объявлен до /{video_id}: иначе "mine" попал бы в VideoId и дал 422.
+@router.get("/mine", response_model=list[VideoOut])
+async def my_videos(
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 24,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
+) -> list[VideoOut]:
+    videos = await list_mine(session, user, limit, offset)
+    return [VideoOut.build(video, user.username) for video in videos]
+
+
 @router.get("/{video_id}", response_model=VideoOut)
 async def get_video(
     video_id: VideoId,
@@ -117,6 +137,59 @@ async def get_video(
     if found is None:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     return VideoOut.build(*found)
+
+
+@router.patch("/{video_id}", response_model=VideoOut)
+async def change_visibility(
+    video_id: VideoId,
+    data: VisibilityIn,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> VideoOut:
+    video = await _own(session, user, video_id)
+    await set_visibility(session, video, data.visibility)
+    return VideoOut.build(video, user.username)
+
+
+@router.get("/{video_id}/access", response_model=list[AccessOut])
+async def get_access(
+    video_id: VideoId,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> list[AccessOut]:
+    video = await _own(session, user, video_id)
+    return [AccessOut(username=u, created_at=c) for u, c in await list_access(session, video)]
+
+
+@router.post("/{video_id}/access", status_code=201, response_model=AccessOut)
+async def add_access(
+    video_id: VideoId,
+    data: AccessIn,
+    response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> AccessOut:
+    video = await _own(session, user, video_id)
+    try:
+        username, created_at, created = await grant_access(session, video, data.username)
+    except UserNotFound:
+        raise HTTPException(status_code=404, detail="User not found") from None
+    except CannotGrantSelf:
+        raise HTTPException(status_code=400, detail="Cannot grant access to yourself") from None
+    if not created:
+        response.status_code = 200
+    return AccessOut(username=username, created_at=created_at)
+
+
+@router.delete("/{video_id}/access/{username}", status_code=204)
+async def remove_access(
+    video_id: VideoId,
+    username: str,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> None:
+    video = await _own(session, user, video_id)
+    await revoke_access(session, video, username)
 
 
 @router.get("/{video_id}/stream")
@@ -164,6 +237,13 @@ async def thumbnail(
         headers=FILE_HEADERS,
         media_type="image/jpeg",
     )
+
+
+async def _own(session: AsyncSession, user: User, video_id: int) -> Video:
+    video = await get_own_video(session, user, video_id)
+    if video is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return video
 
 
 async def _playable(video_id: int, access_token: str | None) -> Video:

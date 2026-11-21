@@ -19,6 +19,19 @@ class VideoIn(BaseModel):
         return value
 
 
+class VisibilityIn(BaseModel):
+    visibility: Visibility
+
+
+class AccessIn(BaseModel):
+    username: str = Field(min_length=1, max_length=30)
+
+
+class AccessOut(BaseModel):
+    username: str
+    created_at: datetime
+
+
 class VideoOut(BaseModel):
     id: int
     owner_id: int

@@ -121,7 +121,9 @@ async function initHeader() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
     location.href = "/";
   });
-  menu.append(el("p", "", me.username), logout);
+  const mine = el("a", "", "Мои видео");
+  mine.href = "/my.html";
+  menu.append(el("p", "", me.username), mine, logout);
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     menu.hidden = !menu.hidden;
