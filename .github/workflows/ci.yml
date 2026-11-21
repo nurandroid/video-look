@@ -1,0 +1,54 @@
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      # Как в docker-compose.yml: tests/conftest.py по умолчанию ходит на 127.0.0.1:5433.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: videolook
+          POSTGRES_PASSWORD: videolook
+          POSTGRES_DB: videolook
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U videolook"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Без ffmpeg тесты с настоящим ffmpeg (tests/test_processing.py) пропускаются.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Ruff lint
+        run: uv run ruff check
+
+      - name: Ruff format
+        run: uv run ruff format --check
+
+      - name: Mypy
+        run: uv run mypy app
+
+      - name: Pytest
+        run: uv run pytest
