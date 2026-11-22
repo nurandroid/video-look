@@ -4,11 +4,20 @@ import uuid
 from datetime import datetime
 from typing import BinaryIO
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import User, Video, VideoAccess, VideoStatus, Visibility
+from app.db.models import (
+    Report,
+    ReportStatus,
+    Role,
+    User,
+    Video,
+    VideoAccess,
+    VideoStatus,
+    Visibility,
+)
 from app.schemas.videos import VideoIn
 from app.services import storage
 from app.services.auth import UserNotFound, find_user_by_username
@@ -80,9 +89,10 @@ async def get_visible_video(
     """Видео и имя автора, если пользователю его можно показать, иначе None (-> 404).
 
     Единое правило для метаданных, файла и превью. Готовое публичное — всем, готовое
-    приватное — владельцу и тем, кому он выдал доступ. Роль модератора и админа ничего
-    не добавляет. Единственное исключение: владелец получает метаданные
-    (metadata=True) в любом статусе, чтобы видеть ход обработки.
+    приватное — владельцу и тем, кому он выдал доступ. Исключения: владелец получает
+    метаданные (metadata=True) в любом статусе, чтобы видеть ход обработки; модератор и
+    админ видят скрытое видео и готовое с открытой жалобой. В остальном роль ничего
+    не добавляет.
     """
     row = (
         await session.execute(
@@ -102,7 +112,22 @@ async def get_visible_video(
     if ready and user is not None and not is_owner:
         if await session.get(VideoAccess, (video.id, user.id)) is not None:
             return video, username
+    # Модерация: скрытое видео или готовое с открытой жалобой. Закрытые жалобы доступа
+    # не дают -- после решения чужое приватное видео снова 404.
+    if user is not None and user.role in (Role.moderator, Role.admin):
+        if video.status == VideoStatus.hidden or (
+            ready and await has_open_reports(session, video.id)
+        ):
+            return video, username
     return None
+
+
+async def has_open_reports(session: AsyncSession, video_id: int) -> bool:
+    return bool(
+        await session.scalar(
+            select(exists().where(Report.video_id == video_id, Report.status == ReportStatus.open))
+        )
+    )
 
 
 def escape_like(text: str) -> str:

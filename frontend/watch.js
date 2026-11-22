@@ -5,12 +5,17 @@ const commentList = document.getElementById("comment-list");
 const commentsMore = document.getElementById("comments-more");
 let commentsOffset = 0;
 
+const MODERATORS = ["moderator", "admin"];
+
 async function loadVideo() {
   if (!Number.isInteger(videoId) || videoId <= 0) return null;
   const resp = await api("/api/videos/" + videoId);
   if (!resp || !resp.ok) return null;
   const video = await resp.json();
-  return video.status === "ready" ? video : null;
+  if (video.status === "ready") return video;
+  // Скрытое видео сервер отдаёт модератору целиком, а владельцу -- только метаданные.
+  const me = await currentUser;
+  return video.status === "hidden" && me && MODERATORS.includes(me.role) ? video : null;
 }
 
 function render(video) {
@@ -27,6 +32,7 @@ function render(video) {
   });
   const text = document.getElementById("text");
   text.textContent = video.description;
+  document.getElementById("hidden-banner").hidden = video.status !== "hidden";
   document.getElementById("watch").hidden = false;
 
   const box = document.getElementById("description");
@@ -53,6 +59,50 @@ async function initLikes() {
     const liked = likeButton.classList.contains("liked");
     const result = await api(`/api/videos/${videoId}/like`, { method: liked ? "DELETE" : "PUT" });
     if (result && result.ok) showLikes(await result.json());
+  });
+}
+
+const REPORT_ERRORS = {
+  404: "Видео больше недоступно",
+  422: "Выберите причину; подробности — до 500 символов",
+};
+
+async function initReport(video) {
+  const me = await currentUser;
+  if (video.status !== "ready" || (me && me.id === video.owner_id)) return;
+  const button = document.getElementById("report");
+  const panel = document.getElementById("report-panel");
+  const error = document.getElementById("report-error");
+  const url = `/api/videos/${videoId}/reports`;
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    // Аноним: сервер ответит 401, и api() поведёт на вход.
+    if (!me) return api(url, { method: "POST", headers: JSON_HEADERS, body: "{}" });
+    panel.hidden = !panel.hidden;
+  });
+  document.getElementById("report-cancel").addEventListener("click", () => {
+    panel.reset();
+    error.textContent = "";
+    panel.hidden = true;
+  });
+  panel.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const resp = await api(url, {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        reason: panel.elements.reason.value,
+        details: document.getElementById("report-details").value,
+      }),
+    });
+    if (!resp) return;
+    if (!resp.ok) {
+      error.textContent = REPORT_ERRORS[resp.status] || "Не удалось отправить жалобу";
+      return;
+    }
+    panel.hidden = true;
+    button.hidden = true;
+    document.getElementById("report-done").hidden = false;
   });
 }
 
@@ -129,6 +179,7 @@ loadVideo().then((video) => {
   }
   render(video);
   initLikes();
+  initReport(video);
   initComments();
   loadNext();
 });

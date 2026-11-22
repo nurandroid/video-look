@@ -135,24 +135,51 @@ STATUSES = ["ready", "uploaded", "processing", "failed", "hidden"]
 VISIBILITIES = ["public", "private"]
 
 
-def _expected(viewer: str, visibility: str, status: str, endpoint: str) -> int:
+def _expected(
+    viewer: str, visibility: str, status: str, endpoint: str, reported: bool = False
+) -> int:
     owner = viewer == "owner"
     # Выданный доступ открывает только готовое видео; метаданные в любом статусе -- владельцу.
     if status == "ready" and (visibility == "public" or viewer in ("owner", "granted")):
         return 200
     if owner and endpoint == "":
         return 200  # метаданные владельцу в любом статусе
+    # Модерация (задача 7): скрытое или готовое с открытой жалобой.
+    if viewer in ("moderator", "admin") and (
+        status == "hidden" or (status == "ready" and reported)
+    ):
+        return 200
     return 404
 
 
+async def _report_all(client: AsyncClient) -> None:
+    """Открытая жалоба постороннего пользователя на каждое видео."""
+    carol = await _login(client, "carol")
+    client.cookies.clear()
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO reports (video_id, reporter_id, reason) "
+                "SELECT id, :u, 'spam' FROM videos"
+            ),
+            {"u": carol},
+        )
+
+
+@pytest.mark.parametrize("reported", [False, True])
 @pytest.mark.parametrize("viewer", ["anon", "user", "moderator", "admin", "granted", "owner"])
-async def test_access_table(client: AsyncClient, s3: FakeS3Client, viewer: str) -> None:
+async def test_access_table(
+    client: AsyncClient, s3: FakeS3Client, viewer: str, reported: bool
+) -> None:
     owner_id = await _login(client, "alice")
     videos = {
         (vis, st): await _video(s3, owner_id, status=st, visibility=vis)
         for vis in VISIBILITIES
         for st in STATUSES
     }
+    if reported:
+        await _report_all(client)
+        await client.post("/api/auth/login", json={"username": "alice", "password": PASSWORD})
     if viewer == "anon":
         client.cookies.clear()
     elif viewer == "granted":
@@ -172,7 +199,7 @@ async def test_access_table(client: AsyncClient, s3: FakeS3Client, viewer: str) 
     for (vis, st), video_id in videos.items():
         for endpoint in ("", "/stream", "/thumbnail"):
             resp = await client.get(f"/api/videos/{video_id}{endpoint}")
-            expected = _expected(viewer, vis, st, endpoint)
+            expected = _expected(viewer, vis, st, endpoint, reported)
             assert resp.status_code == expected, (vis, st, endpoint)
             if expected == 404:
                 assert resp.json() == NOT_FOUND

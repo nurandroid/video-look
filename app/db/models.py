@@ -38,6 +38,19 @@ class VideoStatus(StrEnum):
     hidden = "hidden"
 
 
+class ReportReason(StrEnum):
+    spam = "spam"
+    violence = "violence"
+    sexual = "sexual"
+    copyright = "copyright"
+    other = "other"
+
+
+class ReportStatus(StrEnum):
+    open = "open"
+    resolved = "resolved"
+
+
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
@@ -116,3 +129,32 @@ class Comment(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Report(Base):
+    __tablename__ = "reports"
+    __table_args__ = (
+        CheckConstraint(
+            "reason IN ('spam', 'violence', 'sexual', 'copyright', 'other')",
+            name="ck_reports_reason",
+        ),
+        CheckConstraint("status IN ('open', 'resolved')", name="ck_reports_status"),
+        # Одна открытая жалоба на пару; первым video_id -- он же ищет открытые жалобы видео.
+        Index(
+            "uq_reports_open_video_reporter",
+            "video_id",
+            "reporter_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    video_id: Mapped[int] = mapped_column(ForeignKey("videos.id", ondelete="CASCADE"))
+    reporter_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    reason: Mapped[str] = mapped_column(String(20))
+    details: Mapped[str] = mapped_column(Text, server_default="")
+    status: Mapped[str] = mapped_column(String(10), server_default=ReportStatus.open.value)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

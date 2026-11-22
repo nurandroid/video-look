@@ -160,7 +160,13 @@ async function initHeader() {
   });
   const mine = el("a", "", "Мои видео");
   mine.href = "/my.html";
-  menu.append(el("p", "", me.username), mine, logout);
+  menu.append(el("p", "", me.username), mine);
+  if (me.role === "moderator" || me.role === "admin") {
+    const moderation = el("a", "", "Модерация");
+    moderation.href = "/moderation.html";
+    menu.append(moderation);
+  }
+  menu.append(logout);
   button.addEventListener("click", (event) => {
     event.stopPropagation();
     menu.hidden = !menu.hidden;

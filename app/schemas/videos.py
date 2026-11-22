@@ -3,7 +3,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from app.db.models import Video, VideoStatus, Visibility
+from app.db.models import ReportReason, Video, VideoStatus, Visibility
 
 
 class VideoIn(BaseModel):
@@ -35,6 +35,26 @@ class CommentIn(BaseModel):
         if "\x00" in value:
             raise ValueError("NUL character is not allowed")
         return value
+
+
+class ReportIn(BaseModel):
+    reason: ReportReason
+    details: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+    @field_validator("details")
+    @classmethod
+    def no_nul(cls, value: str) -> str:
+        # PostgreSQL не хранит NUL в тексте: без проверки клиент получил бы 500.
+        if "\x00" in value:
+            raise ValueError("NUL character is not allowed")
+        return value
+
+
+class ReportOut(BaseModel):
+    id: int
+    reason: ReportReason
+    status: str
+    created_at: datetime
 
 
 class CommentOut(BaseModel):
@@ -86,5 +106,13 @@ class VideoOut(BaseModel):
             duration_s=video.duration_s,
             created_at=video.created_at,
             stream_url=f"/api/videos/{video.id}/stream",
-            thumbnail_url=f"/api/videos/{video.id}/thumbnail" if video.thumbnail_key else None,
+            # Превью отдаётся только у готового: у скрытого /thumbnail -> 404 (битая картинка).
+            thumbnail_url=thumbnail_url(video, VideoStatus.ready),
         )
+
+
+def thumbnail_url(video: Video, *statuses: VideoStatus) -> str | None:
+    """Адрес превью, если оно есть и статус видео из statuses, иначе None."""
+    if video.thumbnail_key and video.status in statuses:
+        return f"/api/videos/{video.id}/thumbnail"
+    return None

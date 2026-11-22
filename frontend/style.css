@@ -112,6 +112,30 @@ progress { width: 100%; }
 .chip button { border: 0; padding: 2px 8px; }
 .access-panel form { flex-direction: row; gap: 8px; }
 .studio .error { width: 100%; }
+
+/* Жалоба и модерация */
+.video-actions { display: flex; gap: 8px; }
+.report-panel { margin-top: 12px; padding: 16px; border-radius: 12px; background: var(--surface); }
+.report-panel fieldset { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; }
+.report-panel legend { margin-bottom: 8px; font-weight: 500; }
+.report-panel label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.report-panel input[type="radio"] { padding: 0; }
+.report-done { margin: 12px 0 0; color: var(--muted); }
+.banner { margin: 0 0 12px; padding: 10px 16px; border-radius: 12px; background: #3a2a00; color: #ffd27a; font-weight: 500; }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tabs .tab { padding: 8px 16px; border: 0; border-radius: 8px; background: var(--surface); color: var(--text); }
+.tabs .tab.active { background: var(--text); color: var(--bg); }
+.mod-card { display: flex; gap: 16px; padding: 16px 0; border-bottom: 1px solid #3f3f3f; }
+.mod-card .thumb { flex: none; width: 246px; height: 138px; }
+.mod-body { flex: 1; min-width: 0; }
+.mod-body .title { margin: 0 0 4px; font-size: 16px; }
+.mod-reports { margin: 8px 0; padding-left: 18px; }
+.mod-reports li { margin-bottom: 6px; }
+.mod-actions { display: flex; gap: 8px; margin-top: 8px; }
+@media (max-width: 640px) {
+  .mod-card { flex-direction: column; }
+  .mod-card .thumb { width: 100%; height: auto; }
+}
 @media (max-width: 999px) {
   .watch { flex-direction: column; }
   .secondary { width: auto; }

@@ -15,6 +15,7 @@ from tests.test_viewing import (
     FakeS3Client,
     _expected,
     _login,
+    _report_all,
     _video,
     client,
     s3,
@@ -41,14 +42,19 @@ async def _rows(table: str) -> int:
 # --- доступ: тот же расклад, что у /stream в таблицах 4a и 4b ---
 
 
+@pytest.mark.parametrize("reported", [False, True])
 @pytest.mark.parametrize("viewer", ["anon", "user", "moderator", "admin", "granted", "owner"])
-async def test_social_access_table(client: AsyncClient, s3: FakeS3Client, viewer: str) -> None:
+async def test_social_access_table(
+    client: AsyncClient, s3: FakeS3Client, viewer: str, reported: bool
+) -> None:
     owner_id = await _login(client, "alice")
     videos = {
         (vis, st): await _video(s3, owner_id, status=st, visibility=vis)
         for vis in VISIBILITIES
         for st in STATUSES
     }
+    if reported:
+        await _report_all(client)
     viewer_id: int | None = {"anon": None, "owner": owner_id}.get(viewer)
     if viewer not in ("anon", "owner"):
         viewer_id = await _login(client, "bob", "user" if viewer == "granted" else viewer)
@@ -61,7 +67,7 @@ async def test_social_access_table(client: AsyncClient, s3: FakeS3Client, viewer
     client.cookies.clear()
 
     for (vis, st), video_id in videos.items():
-        can_watch = _expected(viewer, vis, st, "/stream") == 200
+        can_watch = _expected(viewer, vis, st, "/stream", reported) == 200
         for method, path, body, needs_login in ENDPOINTS:
             resp = await client.request(
                 method, f"/api/videos/{video_id}{path}", json=body, headers=_as(viewer_id)

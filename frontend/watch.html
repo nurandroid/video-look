@@ -10,15 +10,39 @@
   <header class="topbar"></header>
   <main class="watch" id="watch" hidden>
     <div class="primary">
+      <p class="banner" id="hidden-banner" hidden>Видео скрыто модератором</p>
       <video class="player" id="player" controls preload="metadata"></video>
       <h1 class="watch-title" id="title"></h1>
       <div class="owner-row">
         <div class="owner" id="owner"></div>
+        <div class="video-actions">
         <button class="like" id="like" type="button" aria-label="Нравится" aria-pressed="false" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v11H3V10h4Zm2 11V10l4.5-7a2 2 0 0 1 3.5 1.8L16 9h5a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 19.6 21H9Z"/></svg>
           <span id="like-count">0</span>
         </button>
+        <button class="like" id="report" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-1.5 4L16 12H6.5"/></svg>
+          Пожаловаться
+        </button>
+        </div>
       </div>
+      <form class="report-panel" id="report-panel" hidden>
+        <fieldset>
+          <legend>Пожаловаться на видео</legend>
+          <label><input type="radio" name="reason" value="spam" required> Спам или реклама</label>
+          <label><input type="radio" name="reason" value="violence"> Насилие или жестокость</label>
+          <label><input type="radio" name="reason" value="sexual"> Откровенный контент</label>
+          <label><input type="radio" name="reason" value="copyright"> Нарушение авторских прав</label>
+          <label><input type="radio" name="reason" value="other"> Другое</label>
+        </fieldset>
+        <textarea id="report-details" rows="2" maxlength="500" placeholder="Подробнее (необязательно)" aria-label="Подробнее"></textarea>
+        <div class="comment-actions">
+          <button class="btn-text" id="report-cancel" type="button">Отмена</button>
+          <button type="submit">Отправить</button>
+        </div>
+        <p class="error" id="report-error"></p>
+      </form>
+      <p class="report-done" id="report-done" hidden>Спасибо, жалоба отправлена</p>
       <div class="description collapsed" id="description">
         <p class="date" id="date"></p>
         <p class="text" id="text"></p>

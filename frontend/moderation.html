@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Модерация — video-look</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar"></header>
+  <main class="studio" id="page" hidden>
+    <h1>Модерация</h1>
+    <div class="tabs" role="tablist">
+      <button class="tab active" id="tab-queue" type="button" role="tab" aria-selected="true">Жалобы</button>
+      <button class="tab" id="tab-hidden" type="button" role="tab" aria-selected="false">Скрытые</button>
+    </div>
+    <div id="list"></div>
+    <button class="more" id="more" type="button" hidden>Показать ещё</button>
+    <div class="empty" id="empty" hidden><p id="empty-text"></p></div>
+  </main>
+  <div class="empty" id="denied" hidden>
+    <h1>Нет доступа</h1>
+    <p><a href="/">На главную</a></p>
+  </div>
+  <script src="/header.js"></script>
+  <script src="/moderation.js"></script>
+</body>
+</html>

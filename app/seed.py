@@ -15,7 +15,7 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db.models import Role, User, Video, Visibility
+from app.db.models import Report, ReportReason, Role, User, Video, Visibility
 from app.db.session import SessionLocal, engine
 from app.schemas.videos import VideoIn
 from app.services.auth import find_user_by_username, register_user
@@ -40,6 +40,8 @@ class DemoVideo:
     visibility: Visibility = Visibility.public
     comments: tuple[tuple[str, str], ...] = ()
     likes: tuple[str, ...] = ()
+    # Открытые жалобы (кто, причина, подробности): очередь модерации не пустая.
+    reports: tuple[tuple[str, ReportReason, str], ...] = ()
 
 
 VIDEOS = [
@@ -56,6 +58,10 @@ VIDEOS = [
             ("moderator", "Полезно, оставляю в закладках."),
         ),
         likes=("boris", "vera", "moderator"),
+        reports=(
+            ("vera", ReportReason.spam, "В описании призыв подписаться на чужой канал"),
+            ("boris", ReportReason.copyright, ""),
+        ),
     ),
     DemoVideo(
         "boris",
@@ -176,6 +182,16 @@ async def seed(
                 await add_comment(session, video.id, users[author], text)
             for name in demo.likes:
                 await set_like(session, video.id, users[name], True)
+            for author, reason, details in demo.reports:
+                session.add(
+                    Report(
+                        video_id=video.id,
+                        reporter_id=users[author].id,
+                        reason=reason.value,
+                        details=details,
+                    )
+                )
+            await session.commit()
 
     admin = await register_user(session, "admin", admin_password)
     admin.role = Role.admin.value

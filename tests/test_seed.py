@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app import seed as seed_module
-from app.db.models import Comment, Like, User, Video
+from app.db.models import Comment, Like, Report, User, Video
 from app.db.session import SessionLocal
 from app.services import storage
 from app.services.auth import authenticate, register_user
@@ -30,7 +30,7 @@ async def _counts() -> tuple[int, ...]:
         return tuple(
             [
                 await session.scalar(select(func.count()).select_from(model)) or 0
-                for model in (User, Video, Comment, Like)
+                for model in (User, Video, Comment, Like, Report)
             ]
         )
 
@@ -41,6 +41,7 @@ async def test_seed_creates_demo_data_once(s3: dict[str, bytes]) -> None:
         assert await seed_module.seed(session, "admin-pass-1", "demo-pass-1", duration_s=1)
 
         users = {u.username: u for u in await session.scalars(select(User))}
+        users_by_id = {u.id: name for name, u in users.items()}
         assert {name: u.role for name, u in users.items()} == {
             "admin": "admin",
             "moderator": "moderator",
@@ -78,6 +79,15 @@ async def test_seed_creates_demo_data_once(s3: dict[str, bytes]) -> None:
             else:
                 assert comments == 1
 
+        reports = list(await session.scalars(select(Report)))
+        assert len(reports) == 2
+        assert {r.status for r in reports} == {"open"}
+        assert len({r.video_id for r in reports}) == 1
+        assert {users_by_id[r.reporter_id] for r in reports} == {"vera", "boris"}
+        assert len({r.reason for r in reports}) == 2
+        reported = next(v for v in videos if v.id == reports[0].video_id)
+        assert reported.visibility == "public"
+
     before = await _counts()
     async with SessionLocal() as session:
         assert not await seed_module.seed(session, "admin-pass-1", "demo-pass-1", duration_s=1)
@@ -90,7 +100,7 @@ async def test_seed_refuses_after_interrupted_run(s3: dict[str, bytes]) -> None:
         await register_user(session, "anna", "demo-pass-1")
         with pytest.raises(seed_module.IncompleteSeed, match="docker compose down -v"):
             await seed_module.seed(session, "admin-pass-1", "demo-pass-1", duration_s=1)
-    assert await _counts() == (1, 0, 0, 0)
+    assert await _counts() == (1, 0, 0, 0, 0)
     assert s3 == {}
 
 
@@ -103,5 +113,5 @@ async def test_seed_requires_passwords(
     monkeypatch.delenv(missing)
     with pytest.raises(SystemExit, match="ADMIN_PASSWORD и DEMO_PASSWORD"):
         seed_module.main()
-    assert await _counts() == (0, 0, 0, 0)
+    assert await _counts() == (0, 0, 0, 0, 0)
     assert s3 == {}

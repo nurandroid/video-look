@@ -10,7 +10,7 @@ from starlette.types import Receive, Scope, Send
 
 from app.api.deps import get_current_user, get_current_user_optional
 from app.config import settings
-from app.db.models import Comment, User, Video
+from app.db.models import Comment, ReportReason, User, Video
 from app.db.session import SessionLocal, get_session
 from app.schemas.videos import (
     AccessIn,
@@ -18,11 +18,13 @@ from app.schemas.videos import (
     CommentIn,
     CommentOut,
     LikesOut,
+    ReportIn,
+    ReportOut,
     VideoIn,
     VideoOut,
     VisibilityIn,
 )
-from app.services import social, storage
+from app.services import moderation, social, storage
 from app.services.auth import UserNotFound
 from app.services.videos import (
     CannotGrantSelf,
@@ -305,6 +307,34 @@ async def add_comment(
     await _watchable(session, user, video_id)
     comment = await social.add_comment(session, video_id, user, data.text)
     return _comment_out(comment, user.username)
+
+
+@router.post("/{video_id}/reports", status_code=201, response_model=ReportOut)
+async def report(
+    video_id: VideoId,
+    data: ReportIn,
+    response: Response,
+    user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ReportOut:
+    video = await _watchable(session, user, video_id)
+    if video.owner_id == user.id:
+        raise HTTPException(status_code=400, detail="Cannot report your own video")
+    try:
+        found, created = await moderation.report_video(
+            session, video_id, user, data.reason, data.details
+        )
+    except moderation.NotReady:
+        # Скрытое видит только модератор; для жалобы правило как у зрителя -- 404.
+        raise HTTPException(status_code=404, detail=NOT_FOUND) from None
+    if not created:
+        response.status_code = 200
+    return ReportOut(
+        id=found.id,
+        reason=ReportReason(found.reason),
+        status=found.status,
+        created_at=found.created_at,
+    )
 
 
 async def _likes(session: AsyncSession, video_id: int, user: User | None) -> LikesOut:
