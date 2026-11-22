@@ -78,6 +78,23 @@ function videoCard(video, compact = false) {
   return card;
 }
 
+// Русские формы числа: 1 подписчик, 2 подписчика, 5 подписчиков, 11 подписчиков.
+function plural(n, one, few, many) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
+function subscribersText(count) {
+  return count + " " + plural(count, "подписчик", "подписчика", "подписчиков");
+}
+
+function channelUrl(username) {
+  return "/channel.html?u=" + encodeURIComponent(username);
+}
+
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
 // Сессия могла истечь, пока страница открыта: любой 401 ведёт на вход.
@@ -88,6 +105,28 @@ async function api(url, options) {
     return null;
   }
   return resp;
+}
+
+// Одна кнопка подписки на канал и страницу просмотра. onChange получает ответ сервера
+// ({subscriber_count, subscribed}). Аноним получает 401, и api() ведёт его на вход.
+function subscribeButton(username, subscribed, onChange) {
+  const button = el("button", "btn-subscribe");
+  button.type = "button";
+  const show = (on) => {
+    button.classList.toggle("subscribed", on);
+    button.textContent = on ? "Вы подписаны" : "Подписаться";
+  };
+  show(subscribed);
+  button.addEventListener("click", async () => {
+    const on = button.classList.contains("subscribed");
+    const url = "/api/channels/" + encodeURIComponent(username) + "/subscription";
+    const resp = await api(url, { method: on ? "DELETE" : "PUT" });
+    if (!resp || !resp.ok) return;
+    const state = await resp.json();
+    show(state.subscribed);
+    onChange(state);
+  });
+  return button;
 }
 
 // Один запрос на страницу: шапка и страница просмотра берут пользователя отсюда.
@@ -160,7 +199,9 @@ async function initHeader() {
   });
   const mine = el("a", "", "Мои видео");
   mine.href = "/my.html";
-  menu.append(el("p", "", me.username), mine);
+  const subscriptions = el("a", "", "Подписки");
+  subscriptions.href = "/subscriptions.html";
+  menu.append(el("p", "", me.username), subscriptions, mine);
   if (me.role === "moderator" || me.role === "admin") {
     const moderation = el("a", "", "Модерация");
     moderation.href = "/moderation.html";

@@ -12,6 +12,7 @@ from app.db.models import (
     Report,
     ReportStatus,
     Role,
+    Subscription,
     User,
     Video,
     VideoAccess,
@@ -135,17 +136,34 @@ def escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+# Единственное условие «видно всем»: лента, поиск, канал, его счётчик и «Подписки».
+PUBLIC_READY = (Video.status == VideoStatus.ready, Video.visibility == Visibility.public)
+
+
 async def list_feed(
-    session: AsyncSession, limit: int, offset: int, q: str = ""
+    session: AsyncSession,
+    limit: int,
+    offset: int,
+    q: str = "",
+    *,
+    owner_id: int | None = None,
+    subscriber_id: int | None = None,
 ) -> list[tuple[Video, str]]:
-    """Готовые публичные видео; с q -- только те, в названии которых есть q."""
-    query = (
-        select(Video, User.username)
-        .join(User, User.id == Video.owner_id)
-        .where(Video.status == VideoStatus.ready, Video.visibility == Visibility.public)
-    )
+    """Готовые публичные видео; с q -- только те, в названии которых есть q.
+
+    owner_id -- только видео этого автора (канал); subscriber_id -- только каналов,
+    на которые подписан этот пользователь (лента «Подписки»).
+    """
+    query = select(Video, User.username).join(User, User.id == Video.owner_id).where(*PUBLIC_READY)
     if q := q.strip():
         query = query.where(Video.title.ilike(f"%{escape_like(q)}%", escape="\\"))
+    if owner_id is not None:
+        query = query.where(Video.owner_id == owner_id)
+    if subscriber_id is not None:
+        channels = select(Subscription.channel_id).where(
+            Subscription.subscriber_id == subscriber_id
+        )
+        query = query.where(Video.owner_id.in_(channels))
     rows = await session.execute(
         query.order_by(Video.created_at.desc(), Video.id.desc()).limit(limit).offset(offset)
     )

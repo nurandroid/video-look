@@ -113,6 +113,21 @@ progress { width: 100%; }
 .access-panel form { flex-direction: row; gap: 8px; }
 .studio .error { width: 100%; }
 
+/* Канал и подписка */
+.owner-link { display: grid; grid-template-columns: auto auto; column-gap: 12px; align-items: center; color: inherit; text-decoration: none; }
+.owner-link .avatar { grid-row: span 2; }
+.owner-link .meta { font-size: 12px; line-height: 18px; font-weight: 400; }
+.btn-subscribe { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: #cc0000; color: #fff; font-size: 14px; font-weight: 500; text-decoration: none; }
+.btn-subscribe.subscribed { background: var(--surface); color: var(--text); }
+.channel { max-width: 1284px; margin: 0 auto; padding: 24px; }
+.channel-head { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.channel-head h1 { margin: 0 0 6px; font-size: 32px; overflow-wrap: anywhere; }
+.avatar-large { width: 128px; height: 128px; font-size: 56px; }
+.channel .tabs { margin: 24px 0 0; padding-bottom: 8px; border-bottom: 1px solid #3f3f3f; }
+.channel .feed { padding: 24px 0; }
+.channel .empty { margin-top: 10vh; }
+.page-title { margin: 24px 24px 0; font-size: 24px; }
+
 /* Жалоба и модерация */
 .video-actions { display: flex; gap: 8px; }
 .report-panel { margin-top: 12px; padding: 16px; border-radius: 12px; background: var(--surface); }

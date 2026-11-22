@@ -19,6 +19,7 @@ from app.db.models import Report, ReportReason, Role, User, Video, Visibility
 from app.db.session import SessionLocal, engine
 from app.schemas.videos import VideoIn
 from app.services.auth import find_user_by_username, register_user
+from app.services.channels import set_subscription
 from app.services.social import add_comment, set_like
 from app.services.videos import create_video, grant_access
 
@@ -123,6 +124,8 @@ VIDEOS = [
     ),
 ]
 PRIVATE_ACCESS = "boris"
+# (подписчик, канал): на каналах ненулевые числа, у boris непустые «Подписки».
+SUBSCRIPTIONS = (("boris", "anna"), ("vera", "anna"), ("anna", "vera"))
 
 
 def make_clip(video: DemoVideo, path: Path, duration_s: int) -> None:
@@ -192,6 +195,9 @@ async def seed(
                     )
                 )
             await session.commit()
+
+    for subscriber, channel in SUBSCRIPTIONS:
+        await set_subscription(session, users[channel], users[subscriber], True)
 
     admin = await register_user(session, "admin", admin_password)
     admin.role = Role.admin.value

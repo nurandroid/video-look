@@ -158,3 +158,20 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class Subscription(Base):
+    # PK начинается с subscriber_id: «подписан ли я» и каналы для ленты «Подписки».
+    __tablename__ = "subscriptions"
+    __table_args__ = (
+        CheckConstraint("subscriber_id <> channel_id", name="ck_subscriptions_not_self"),
+        Index("ix_subscriptions_channel_id", "channel_id"),  # число подписчиков канала
+    )
+
+    subscriber_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    channel_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

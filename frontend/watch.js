@@ -24,7 +24,10 @@ function render(video) {
   player.src = video.stream_url;
   if (video.thumbnail_url) player.poster = video.thumbnail_url;
   document.getElementById("title").textContent = video.title;
-  document.getElementById("owner").append(avatar(video.owner_username), el("span", "", video.owner_username));
+  const owner = el("a", "owner-link");
+  owner.href = channelUrl(video.owner_username);
+  owner.append(avatar(video.owner_username), el("span", "", video.owner_username));
+  document.getElementById("owner").append(owner);
   document.getElementById("date").textContent = new Date(video.created_at).toLocaleDateString("ru", {
     day: "numeric",
     month: "short",
@@ -60,6 +63,20 @@ async function initLikes() {
     const result = await api(`/api/videos/${videoId}/like`, { method: liked ? "DELETE" : "PUT" });
     if (result && result.ok) showLikes(await result.json());
   });
+}
+
+async function initChannel(video) {
+  const resp = await api("/api/channels/" + encodeURIComponent(video.owner_username));
+  if (!resp || !resp.ok) return;
+  const channel = await resp.json();
+  const count = el("span", "meta", subscribersText(channel.subscriber_count));
+  document.querySelector("#owner .owner-link").append(count);
+  const me = await currentUser;
+  if (me && me.id === video.owner_id) return;
+  const button = subscribeButton(channel.username, channel.subscribed, (state) => {
+    count.textContent = subscribersText(state.subscriber_count);
+  });
+  document.getElementById("owner").append(button);
 }
 
 const REPORT_ERRORS = {
@@ -179,6 +196,7 @@ loadVideo().then((video) => {
   }
   render(video);
   initLikes();
+  initChannel(video);
   initReport(video);
   initComments();
   loadNext();
