@@ -15,7 +15,16 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db.models import Report, ReportReason, Role, User, Video, Visibility
+from app.db.models import (
+    Playlist,
+    PlaylistVideo,
+    Report,
+    ReportReason,
+    Role,
+    User,
+    Video,
+    Visibility,
+)
 from app.db.session import SessionLocal, engine
 from app.schemas.videos import VideoIn
 from app.services.auth import find_user_by_username, register_user
@@ -126,6 +135,19 @@ VIDEOS = [
 PRIVATE_ACCESS = "boris"
 # (подписчик, канал): на каналах ненулевые числа, у boris непустые «Подписки».
 SUBSCRIPTIONS = (("boris", "anna"), ("vera", "anna"), ("anna", "vera"))
+# (владелец, название, видео по названиям): вкладка «Плейлисты» на каналах не пустая.
+PLAYLISTS = (
+    (
+        "anna",
+        "Тестовые сигналы",
+        ("Настройка телевизора: тестовая таблица", "Цветные полосы и звук 1 кГц"),
+    ),
+    (
+        "boris",
+        "Клеточные автоматы",
+        ("Игра «Жизнь» Конвея за 20 секунд", "Клеточный автомат: правило 110"),
+    ),
+)
 
 
 def make_clip(video: DemoVideo, path: Path, duration_s: int) -> None:
@@ -171,6 +193,7 @@ async def seed(
         await session.commit()
 
         max_bytes = settings.max_upload_mb * 1024 * 1024
+        by_title: dict[str, Video] = {}
         for demo, clip in zip(VIDEOS, clips, strict=True):
             data = VideoIn(
                 title=demo.title, description=demo.description, visibility=demo.visibility
@@ -179,6 +202,7 @@ async def seed(
                 video: Video = await create_video(
                     session, users[demo.owner], data, f, clip.name, clip.stat().st_size, max_bytes
                 )
+            by_title[demo.title] = video
             if demo.visibility == Visibility.private:
                 await grant_access(session, video, PRIVATE_ACCESS)
             for author, text in demo.comments:
@@ -198,6 +222,15 @@ async def seed(
 
     for subscriber, channel in SUBSCRIPTIONS:
         await set_subscription(session, users[channel], users[subscriber], True)
+    # Видео ещё uploaded: элементы пишем напрямую, в плейлисте они появятся после обработки.
+    for owner, title, titles in PLAYLISTS:
+        playlist = Playlist(owner_id=users[owner].id, title=title)
+        session.add(playlist)
+        await session.flush()
+        session.add_all(
+            PlaylistVideo(playlist_id=playlist.id, video_id=by_title[t].id) for t in titles
+        )
+    await session.commit()
 
     admin = await register_user(session, "admin", admin_password)
     admin.role = Role.admin.value

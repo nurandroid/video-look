@@ -5,7 +5,10 @@ const PAGE_SIZE = 24;
 
 // Вкладки канала. Новая вкладка (плейлисты, задача 9) -- ещё одна запись: id для адреса
 // (&tab=...), заголовок и load(target), который рисует содержимое в target.
-const TABS = [{ id: "videos", title: "Видео", load: loadVideos }];
+const TABS = [
+  { id: "videos", title: "Видео", load: loadVideos },
+  { id: "playlists", title: "Плейлисты", load: loadPlaylists },
+];
 
 function loadVideos(target) {
   const grid = el("div", "feed");
@@ -24,6 +27,45 @@ function loadVideos(target) {
     grid.append(...videos.map((video) => videoCard(video)));
     offset += videos.length;
     more.hidden = videos.length < PAGE_SIZE;
+    empty.hidden = offset > 0;
+  };
+  more.addEventListener("click", page);
+  page();
+}
+
+function playlistCard(playlist) {
+  const card = el("a", "card");
+  card.href = "/playlist.html?list=" + Number(playlist.id);
+  const thumb = el("div", "thumb");
+  if (playlist.thumbnail_url) {
+    const img = el("img");
+    img.src = playlist.thumbnail_url;
+    img.alt = "";
+    img.loading = "lazy";
+    thumb.append(img);
+  }
+  thumb.append(el("span", "duration", playlist.video_count + " видео"));
+  card.append(thumb, el("h3", "title", playlist.title));
+  return card;
+}
+
+function loadPlaylists(target) {
+  const grid = el("div", "feed");
+  const more = el("button", "more", "Показать ещё");
+  more.type = "button";
+  more.hidden = true;
+  const empty = el("p", "empty", "Плейлистов пока нет");
+  empty.hidden = true;
+  target.replaceChildren(grid, more, empty);
+  let offset = 0;
+  const page = async () => {
+    more.hidden = true;
+    const resp = await api(`${channelApi}/playlists?limit=${PAGE_SIZE}&offset=${offset}`);
+    if (!resp || !resp.ok) return;
+    const playlists = await resp.json();
+    grid.append(...playlists.map(playlistCard));
+    offset += playlists.length;
+    more.hidden = playlists.length < PAGE_SIZE;
     empty.hidden = offset > 0;
   };
   more.addEventListener("click", page);

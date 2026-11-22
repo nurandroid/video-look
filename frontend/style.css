@@ -128,6 +128,30 @@ progress { width: 100%; }
 .channel .empty { margin-top: 10vh; }
 .page-title { margin: 24px 24px 0; font-size: 24px; }
 
+/* Плейлисты */
+.save-title { margin: 0 0 8px; font-weight: 500; }
+#save-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+#save-list label { display: flex; align-items: center; gap: 8px; font-size: 14px; overflow-wrap: anywhere; }
+#save-list input { padding: 0; }
+.save-create { flex-direction: row; gap: 8px; }
+.save-create input { flex: 1; min-width: 0; }
+.playlist { display: flex; gap: 24px; max-width: 1284px; margin: 0 auto; padding: 24px; align-items: flex-start; }
+.playlist-head { flex: none; width: 360px; padding: 16px; border-radius: 12px; background: var(--surface); }
+.playlist-head .thumb { background: #3f3f3f; }  /* заглушка заметна на фоне карточки */
+.playlist-head h1 { margin: 12px 0 8px; font-size: 24px; overflow-wrap: anywhere; }
+.playlist-head .meta { margin-bottom: 4px; }
+.playlist-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.playlist-actions button { padding: 6px 12px; border: 1px solid #3f3f3f; border-radius: 18px; background: none; color: var(--text); font-size: 14px; }
+.rename-form { margin-top: 12px; }
+.playlist-videos { flex: 1; min-width: 0; }
+.playlist-row { display: flex; align-items: flex-start; gap: 12px; }
+.playlist-row .card { flex: 1; min-width: 0; }
+.playlist-row > button { flex: none; padding: 6px 12px; border: 1px solid #3f3f3f; border-radius: 18px; background: none; color: var(--text); font-size: 13px; }
+@media (max-width: 899px) {
+  .playlist { flex-direction: column; }
+  .playlist-head { width: auto; box-sizing: border-box; align-self: stretch; }
+}
+
 /* Жалоба и модерация */
 .video-actions { display: flex; gap: 8px; }
 .report-panel { margin-top: 12px; padding: 16px; border-radius: 12px; background: var(--surface); }

@@ -79,6 +79,64 @@ async function initChannel(video) {
   document.getElementById("owner").append(button);
 }
 
+// «Сохранить» -- только у готового публичного видео: другое в плейлист не добавить.
+function initSave(video) {
+  if (video.status !== "ready" || video.visibility !== "public") return;
+  const button = document.getElementById("save");
+  const panel = document.getElementById("save-panel");
+  const items = document.getElementById("save-list");
+  const error = document.getElementById("save-error");
+  const videoPath = (playlistId) => `/api/playlists/${Number(playlistId)}/videos/${videoId}`;
+
+  const item = (playlist) => {
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = playlist.contains;
+    box.addEventListener("change", async () => {
+      const resp = await api(videoPath(playlist.id), { method: box.checked ? "PUT" : "DELETE" });
+      if (!resp || !resp.ok) {
+        box.checked = !box.checked;
+        error.textContent = "Не удалось сохранить";
+      }
+    });
+    const label = el("label");
+    label.append(box, el("span", "", playlist.title));
+    return label;
+  };
+
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    if (!panel.hidden) {
+      panel.hidden = true;
+      return;
+    }
+    // Аноним получает 401, и api() ведёт его на вход.
+    const resp = await api(`/api/playlists/mine?video_id=${videoId}`);
+    if (!resp || !resp.ok) return;
+    items.replaceChildren(...(await resp.json()).map(item));
+    error.textContent = "";
+    panel.hidden = false;
+  });
+  document.getElementById("save-create").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = document.getElementById("save-title");
+    const created = await api("/api/playlists", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ title: input.value }),
+    });
+    if (!created || !created.ok) {
+      error.textContent = created && created.status === 422 ? "Название: от 1 до 100 символов" : "Не удалось создать плейлист";
+      return;
+    }
+    const playlist = await created.json();
+    const added = await api(videoPath(playlist.id), { method: "PUT" });
+    items.prepend(item({ ...playlist, contains: Boolean(added && added.ok) }));
+    input.value = "";
+    error.textContent = "";
+  });
+}
+
 const REPORT_ERRORS = {
   404: "Видео больше недоступно",
   422: "Выберите причину; подробности — до 500 символов",
@@ -197,6 +255,7 @@ loadVideo().then((video) => {
   render(video);
   initLikes();
   initChannel(video);
+  initSave(video);
   initReport(video);
   initComments();
   loadNext();

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Плейлист — video-look</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar"></header>
+  <main class="playlist" id="playlist" hidden>
+    <aside class="playlist-head">
+      <div class="thumb" id="cover"></div>
+      <h1 id="title"></h1>
+      <p class="meta"><a id="owner"></a></p>
+      <p class="meta" id="count"></p>
+      <div class="playlist-actions" id="actions" hidden>
+        <button type="button" id="rename">Переименовать</button>
+        <button type="button" id="delete">Удалить плейлист</button>
+      </div>
+      <form class="rename-form" id="rename-form" hidden>
+        <input id="rename-input" maxlength="100" required aria-label="Название плейлиста">
+        <div class="comment-actions">
+          <button class="btn-text" id="rename-cancel" type="button">Отмена</button>
+          <button type="submit">Сохранить</button>
+        </div>
+        <p class="error" id="rename-error"></p>
+      </form>
+    </aside>
+    <section class="playlist-videos">
+      <div id="videos"></div>
+      <button class="more" id="more" type="button" hidden>Показать ещё</button>
+      <p class="empty" id="empty" hidden>В плейлисте пока нет видео</p>
+    </section>
+  </main>
+  <div class="empty" id="missing" hidden>
+    <h1>Плейлист не найден</h1>
+    <p><a href="/">На главную</a></p>
+  </div>
+  <script src="/header.js"></script>
+  <script src="/playlist.js"></script>
+</body>
+</html>

@@ -49,9 +49,11 @@ worker (тот же образ) ──> db (очередь = статус вид
 | likes | video_id → videos, user_id → users, PK (video_id, user_id) | один лайк на пару; `video_id` первым — тот же индекс считает лайки видео и отвечает «лайкнул ли я» |
 | comments | id, video_id → videos, user_id → users, text, created_at | без ответов |
 | subscriptions | subscriber_id → users, channel_id → users (оба CASCADE), created_at, PK (subscriber_id, channel_id), CHECK subscriber_id <> channel_id, индекс channel_id | канал = пользователь; PK отвечает «подписан ли я» и выбирает каналы для ленты «Подписки», индекс channel_id — число подписчиков; счётчика в users нет |
+| playlists | id, owner_id → users (CASCADE), title (до 100), created_at; индекс owner_id | все публичные, управляет только владелец |
+| playlist_videos | playlist_id → playlists (CASCADE), video_id → videos (CASCADE), added_at; PK (playlist_id, video_id) | одно видео в плейлисте один раз, порядок — по added_at; в списке, счётчике и обложке только `ready` + `public` (как лента) |
 | reports | id, video_id → videos, reporter_id → users, reason (spam/violence/sexual/copyright/other), details, status (open/resolved), created_at, resolved_at, resolved_by_id → users (SET NULL) | жалобы для модерации; частичный уникальный индекс (video_id, reporter_id) WHERE status = 'open' — одна открытая жалоба на пару |
 
-Индексы: `videos(owner_id)`, `videos(created_at)`, поиск по названию — `ILIKE` по `videos.title`, `comments(video_id, created_at)`. Плейлисты не включены (необязательная задача в конце).
+Индексы: `videos(owner_id)`, `videos(created_at)`, поиск по названию — `ILIKE` по `videos.title`, `comments(video_id, created_at)`.
 
 ## Безопасность (основное)
 

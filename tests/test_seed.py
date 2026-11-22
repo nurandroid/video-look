@@ -5,7 +5,16 @@ import pytest
 from sqlalchemy import func, select
 
 from app import seed as seed_module
-from app.db.models import Comment, Like, Report, Subscription, User, Video
+from app.db.models import (
+    Comment,
+    Like,
+    Playlist,
+    PlaylistVideo,
+    Report,
+    Subscription,
+    User,
+    Video,
+)
 from app.db.session import SessionLocal
 from app.services import storage
 from app.services.auth import authenticate, register_user
@@ -30,7 +39,16 @@ async def _counts() -> tuple[int, ...]:
         return tuple(
             [
                 await session.scalar(select(func.count()).select_from(model)) or 0
-                for model in (User, Video, Comment, Like, Report, Subscription)
+                for model in (
+                    User,
+                    Video,
+                    Comment,
+                    Like,
+                    Report,
+                    Subscription,
+                    Playlist,
+                    PlaylistVideo,
+                )
             ]
         )
 
@@ -94,6 +112,24 @@ async def test_seed_creates_demo_data_once(s3: dict[str, bytes]) -> None:
         }
         assert subscriptions == {("boris", "anna"), ("vera", "anna"), ("anna", "vera")}
 
+        owners = {v.id: users_by_id[v.owner_id] for v in videos}
+        playlists = {
+            (users_by_id[p.owner_id], p.title): p.id
+            for p in await session.scalars(select(Playlist))
+        }
+        assert set(playlists) == {("anna", "Тестовые сигналы"), ("boris", "Клеточные автоматы")}
+        items = list(await session.scalars(select(PlaylistVideo)))
+        anna_items = [
+            i.video_id for i in items if i.playlist_id == playlists["anna", "Тестовые сигналы"]
+        ]
+        boris_items = [
+            i.video_id for i in items if i.playlist_id == playlists["boris", "Клеточные автоматы"]
+        ]
+        assert len(anna_items) == len(boris_items) == 2
+        assert {owners[v] for v in anna_items} == {"anna"}
+        assert len({owners[v] for v in boris_items}) == 2  # видео разных авторов
+        assert private[0].id not in anna_items + boris_items  # только публичные
+
     before = await _counts()
     async with SessionLocal() as session:
         assert not await seed_module.seed(session, "admin-pass-1", "demo-pass-1", duration_s=1)
@@ -106,7 +142,7 @@ async def test_seed_refuses_after_interrupted_run(s3: dict[str, bytes]) -> None:
         await register_user(session, "anna", "demo-pass-1")
         with pytest.raises(seed_module.IncompleteSeed, match="docker compose down -v"):
             await seed_module.seed(session, "admin-pass-1", "demo-pass-1", duration_s=1)
-    assert await _counts() == (1, 0, 0, 0, 0, 0)
+    assert await _counts() == (1, 0, 0, 0, 0, 0, 0, 0)
     assert s3 == {}
 
 
@@ -119,5 +155,5 @@ async def test_seed_requires_passwords(
     monkeypatch.delenv(missing)
     with pytest.raises(SystemExit, match="ADMIN_PASSWORD и DEMO_PASSWORD"):
         seed_module.main()
-    assert await _counts() == (0, 0, 0, 0, 0, 0)
+    assert await _counts() == (0, 0, 0, 0, 0, 0, 0, 0)
     assert s3 == {}
