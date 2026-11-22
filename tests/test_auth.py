@@ -1,3 +1,5 @@
+import asyncio
+import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
@@ -9,6 +11,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.db.session import engine
 from app.main import app
+from app.services import auth as auth_service
 
 PASSWORD = "correct-horse"
 
@@ -133,6 +136,62 @@ async def test_login_failures_are_indistinguishable(client: AsyncClient) -> None
     assert "set-cookie" not in wrong.headers and "set-cookie" not in unknown.headers
 
 
+# --- лимит входа ---
+
+
+async def _login(client: AsyncClient, username: str, password: str) -> int:
+    resp = await client.post("/api/auth/login", json={"username": username, "password": password})
+    return resp.status_code
+
+
+async def test_login_limit_blocks_even_correct_password(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _register(client)
+    client.cookies.clear()
+    for i in range(auth_service.LOGIN_MAX_FAILURES):
+        # Неизвестный username считается неудачей так же, как неверный пароль.
+        assert await _login(client, "ghost" if i % 2 else "alice", "nope-nope") == 401
+    blocked = await client.post("/api/auth/login", json={"username": "alice", "password": PASSWORD})
+    assert blocked.status_code == 429
+    assert blocked.json() == {"detail": "Too many login attempts"}
+    assert 0 < int(blocked.headers["retry-after"]) <= auth_service.LOGIN_WINDOW_S
+    assert "set-cookie" not in blocked.headers
+
+    other_ip = ASGITransport(app=app, client=("10.0.0.2", 1234))
+    async with AsyncClient(transport=other_ip, base_url="http://test") as other:
+        assert await _login(other, "alice", PASSWORD) == 200
+
+    later = time.monotonic() + auth_service.LOGIN_WINDOW_S + 1
+    monkeypatch.setattr(auth_service, "_clock", lambda: later)
+    assert await _login(client, "alice", PASSWORD) == 200
+
+
+async def test_login_success_does_not_reset_failures(client: AsyncClient) -> None:
+    # Атакующий входит в свою учётку между попытками подобрать чужой пароль.
+    await _register(client)
+    client.cookies.clear()
+    for _ in range(auth_service.LOGIN_MAX_FAILURES - 1):
+        assert await _login(client, "alice", "nope-nope") == 401
+    assert await _login(client, "alice", PASSWORD) == 200
+    assert await _login(client, "alice", "nope-nope") == 401
+    assert await _login(client, "alice", PASSWORD) == 429
+
+
+async def test_login_successes_are_not_counted(client: AsyncClient) -> None:
+    await _register(client)
+    client.cookies.clear()
+    for _ in range(15):
+        assert await _login(client, "alice", PASSWORD) == 200
+
+
+async def test_login_limit_holds_for_parallel_requests(client: AsyncClient) -> None:
+    await _register(client)
+    client.cookies.clear()
+    codes = await asyncio.gather(*(_login(client, "alice", "nope-nope") for _ in range(20)))
+    assert sorted(codes) == [401] * 10 + [429] * 10
+
+
 # --- me ---
 
 
@@ -181,8 +240,17 @@ async def test_me_unsigned_token(client: AsyncClient) -> None:
 
 async def test_logout(client: AsyncClient) -> None:
     await _register(client)
-    assert (await client.post("/api/auth/logout")).status_code == 204
+    resp = await client.post("/api/auth/logout")
+    assert resp.status_code == 204
+    assert "access_token" in resp.headers["set-cookie"]
     assert (await client.get("/api/auth/me")).status_code == 401
+
+
+async def test_logout_without_cookie_sets_no_cookie(client: AsyncClient) -> None:
+    # Так приходит POST с чужого сайта: SameSite=Lax не отправляет cookie.
+    resp = await client.post("/api/auth/logout")
+    assert resp.status_code == 204
+    assert "set-cookie" not in resp.headers
 
 
 # --- роли ---

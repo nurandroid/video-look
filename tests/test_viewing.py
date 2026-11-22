@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from app.api.deps import get_current_user_optional
 from app.db.session import SessionLocal, engine
-from app.main import app
+from app.main import CSP, app
 from app.services import storage
 from app.services.auth import create_token
 from app.services.videos import RangeNotSatisfiable, parse_range
@@ -339,6 +339,28 @@ async def test_stream_ranges(
         assert "content-range" not in resp.headers
         assert s3.ranges == [None]
     assert all(body.closed for body in s3.bodies)
+
+
+async def test_security_headers(client: AsyncClient, s3: FakeS3Client) -> None:
+    owner_id = await _login(client, "alice")
+    video_id = await _video(s3, owner_id)
+    stream = f"/api/videos/{video_id}/stream"
+    responses = [
+        await client.get("/"),
+        await client.get("/api/videos"),
+        await client.get(stream),
+        await client.get(stream, headers={"Range": "bytes=0-9"}),
+    ]
+    assert [r.status_code for r in responses] == [200, 200, 200, 206]
+    for resp in responses:
+        assert resp.headers["x-content-type-options"] == "nosniff"
+        assert resp.headers["x-frame-options"] == "DENY"
+        assert resp.headers["referrer-policy"] == "same-origin"
+        assert resp.headers["content-security-policy"] == CSP
+    docs = await client.get("/docs")
+    assert docs.status_code == 200
+    assert "content-security-policy" not in docs.headers
+    assert docs.headers["x-frame-options"] == "DENY"
 
 
 @pytest.mark.parametrize("header", ["bytes=1024-", "bytes=5000-6000", "bytes=5-3", "bytes=-0"])

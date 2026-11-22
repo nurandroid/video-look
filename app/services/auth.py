@@ -1,4 +1,6 @@
 import asyncio
+import math
+import time
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -25,6 +27,45 @@ class UserNotFound(Exception):
 
 class CannotDemoteSelf(Exception):
     pass
+
+
+class TooManyLoginAttempts(Exception):
+    def __init__(self, retry_after: int) -> None:
+        self.retry_after = retry_after
+
+
+LOGIN_MAX_FAILURES = 10
+LOGIN_WINDOW_S = 15 * 60
+_clock = time.monotonic
+# IP -> время попыток входа за окно. В памяти процесса: при нескольких процессах лимит
+# был бы на процесс (принятое ограничение, docs/architecture.md).
+_login_attempts: dict[str, list[float]] = {}
+
+
+def start_login_attempt(ip: str) -> float:
+    """Засчитывает попытку заранее, до проверки пароля: иначе параллельные запросы
+    успели бы пройти проверку лимита раньше, чем записалась хотя бы одна неудача.
+    Возвращает время попытки, чтобы при успехе убрать именно её."""
+    now = _clock()
+    for key in list(_login_attempts):
+        recent = [t for t in _login_attempts[key] if now - t < LOGIN_WINDOW_S]
+        if recent:
+            _login_attempts[key] = recent
+        else:
+            del _login_attempts[key]
+    attempts = _login_attempts.setdefault(ip, [])
+    if len(attempts) >= LOGIN_MAX_FAILURES:
+        raise TooManyLoginAttempts(max(1, math.ceil(attempts[0] + LOGIN_WINDOW_S - now)))
+    attempts.append(now)
+    return now
+
+
+def forget_login_attempt(ip: str, at: float) -> None:
+    """Успешный вход не засчитывается, но накопленные неудачи не сбрасывает: иначе вход
+    в свою учётку обнулял бы счётчик подбора чужого пароля."""
+    attempts = _login_attempts.get(ip, [])
+    if at in attempts:
+        attempts.remove(at)
 
 
 _hasher = PasswordHasher()

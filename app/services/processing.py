@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Video, VideoStatus
@@ -25,6 +25,7 @@ FFPROBE_TIMEOUT = 30
 FFMPEG_TIMEOUT = 15 * 60
 THUMB_TIMEOUT = 60
 PROCESSING_TIMEOUT = 30 * 60
+MAX_PROCESSING_ATTEMPTS = 3
 
 # Без этого файл, который на деле HLS-плейлист или concat, заставит ffmpeg читать
 # локальные файлы (например, /proc/self/environ с секретами) или ходить в сеть.
@@ -164,13 +165,20 @@ async def requeue_stale(session: AsyncSession) -> int:
             Video.status == VideoStatus.processing,
             Video.processing_started_at < func.now() - timedelta(seconds=PROCESSING_TIMEOUT),
         )
-        .values(status=VideoStatus.uploaded, processing_started_at=None)
+        .values(
+            # Видео, на котором worker раз за разом падает (наш код, OOM), не крутится вечно.
+            status=case(
+                (Video.processing_attempts >= MAX_PROCESSING_ATTEMPTS, VideoStatus.failed),
+                else_=VideoStatus.uploaded,
+            ),
+            processing_started_at=None,
+        )
         .execution_options(synchronize_session=False)
     )
     await session.commit()
     count: int = result.rowcount  # type: ignore[attr-defined]
     if count:
-        log.warning("requeued %d stale videos", count)
+        log.warning("requeued or failed %d stale videos", count)
     return count
 
 
@@ -186,7 +194,11 @@ async def claim_next(session: AsyncSession) -> Job | None:
     result = await session.execute(
         update(Video)
         .where(Video.id == next_id)
-        .values(status=VideoStatus.processing, processing_started_at=func.now())
+        .values(
+            status=VideoStatus.processing,
+            processing_started_at=func.now(),
+            processing_attempts=Video.processing_attempts + 1,
+        )
         .returning(Video.id, Video.storage_key, Video.processing_started_at)
         .execution_options(synchronize_session=False)
     )

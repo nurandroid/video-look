@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import COOKIE_NAME, get_current_user
@@ -10,10 +10,13 @@ from app.db.session import get_session
 from app.schemas.auth import Credentials, RegisterIn, UserOut
 from app.services.auth import (
     TOKEN_TTL,
+    TooManyLoginAttempts,
     UsernameTaken,
     authenticate,
     create_token,
+    forget_login_attempt,
     register_user,
+    start_login_attempt,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -44,20 +47,37 @@ async def register(
 
 @router.post("/login", response_model=UserOut)
 async def login(
-    data: Credentials, response: Response, session: Annotated[AsyncSession, Depends(get_session)]
+    data: Credentials,
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
 ) -> User:
+    # X-Forwarded-For не читаем: прокси перед приложением нет, заголовок подделывается.
+    ip = request.client.host if request.client else ""
+    try:
+        attempt = start_login_attempt(ip)
+    except TooManyLoginAttempts as exc:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many login attempts",
+            headers={"Retry-After": str(exc.retry_after)},
+        ) from None
     user = await authenticate(session, data.username, data.password)
     if user is None:
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    forget_login_attempt(ip, attempt)
     _set_cookie(response, user.id)
     return user
 
 
 @router.post("/logout", status_code=204)
-async def logout(response: Response) -> None:
-    response.delete_cookie(
-        COOKIE_NAME, httponly=True, samesite="lax", secure=settings.cookie_secure
-    )
+async def logout(request: Request, response: Response) -> None:
+    # Cookie SameSite=Lax не уходит в POST с чужого сайта: без этой проверки чужая форма
+    # стирала бы сессию ответом с Set-Cookie.
+    if COOKIE_NAME in request.cookies:
+        response.delete_cookie(
+            COOKIE_NAME, httponly=True, samesite="lax", secure=settings.cookie_secure
+        )
 
 
 @router.get("/me", response_model=UserOut)

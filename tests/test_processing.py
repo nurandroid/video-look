@@ -6,11 +6,16 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.db.session import SessionLocal, engine
 from app.services import processing, storage
 from app.services.processing import Job
+from tests.conftest import ROOT, TEST_DATABASE_URL
 
 pytestmark = pytest.mark.usefixtures("migrated_db", "clean_users")
 
@@ -61,7 +66,9 @@ def fake_tools(probe_out: str = PROBE_OK, fail: str | None = None) -> Any:
     return run
 
 
-async def _video(status: str = "uploaded", age_s: int | None = None, key: str = KEY) -> int:
+async def _video(
+    status: str = "uploaded", age_s: int | None = None, key: str = KEY, attempts: int = 0
+) -> int:
     async with engine.begin() as conn:
         owner = (
             await conn.execute(
@@ -75,10 +82,11 @@ async def _video(status: str = "uploaded", age_s: int | None = None, key: str = 
             await conn.execute(
                 text(
                     "INSERT INTO videos (owner_id, title, visibility, status, storage_key, "
-                    "size_bytes, processing_started_at) VALUES (:o, 't', 'private', :s, :k, 1, "
-                    "now() - make_interval(secs => CAST(:a AS int))) RETURNING id"
+                    "size_bytes, processing_started_at, processing_attempts) VALUES "
+                    "(:o, 't', 'private', :s, :k, 1, "
+                    "now() - make_interval(secs => CAST(:a AS int)), :n) RETURNING id"
                 ),
-                {"o": owner, "s": status, "k": key, "a": age_s},
+                {"o": owner, "s": status, "k": key, "a": age_s, "n": attempts},
             )
         ).scalar_one()
 
@@ -176,6 +184,7 @@ async def test_claim_takes_only_uploaded() -> None:
     row = await _row(target)
     assert row.status == "processing"
     assert row.processing_started_at == job.claimed_at
+    assert row.processing_attempts == 1
 
 
 async def test_concurrent_claims_skip_locked_row() -> None:
@@ -205,6 +214,17 @@ async def test_requeue_only_stale_processing() -> None:
     assert (await _row(failed)).status == "failed"
 
 
+@pytest.mark.parametrize(("attempts", "status"), [(1, "uploaded"), (2, "uploaded"), (3, "failed")])
+async def test_requeue_fails_after_max_attempts(attempts: int, status: str) -> None:
+    video_id = await _video(
+        "processing", age_s=processing.PROCESSING_TIMEOUT + 60, attempts=attempts
+    )
+    async with SessionLocal() as session:
+        assert await processing.requeue_stale(session) == 1
+    row = await _row(video_id)
+    assert (row.status, row.processing_started_at) == (status, None)
+
+
 async def test_late_run_cannot_finish_reclaimed_video() -> None:
     video_id = await _video()
     async with SessionLocal() as session:
@@ -222,6 +242,35 @@ async def test_late_run_cannot_finish_reclaimed_video() -> None:
     assert not await processing.finish(old, status="ready")
     row = await _row(video_id)
     assert (row.status, row.processing_started_at) == ("processing", new.claimed_at)
+
+
+def test_migration_0009_down_and_up() -> None:
+    """Откат и повторное применение на БД с видео задач 1-9: у старых видео 0 попыток."""
+
+    async def run(sql: str) -> Any:
+        temp = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+        try:
+            async with temp.begin() as conn:
+                result = await conn.execute(text(sql))
+                return result.scalar() if result.returns_rows else None
+        finally:
+            await temp.dispose()
+
+    config = Config(str(ROOT / "alembic.ini"))
+    command.downgrade(config, "0008")
+    asyncio.run(
+        run(
+            "WITH u AS (INSERT INTO users (username, password_hash) VALUES ('m9', 'x') "
+            "RETURNING id) INSERT INTO videos (owner_id, title, visibility, storage_key, "
+            "size_bytes) SELECT id, 't', 'public', 'k', 1 FROM u"
+        )
+    )
+    command.upgrade(config, "head")
+    assert asyncio.run(run("SELECT processing_attempts FROM videos")) == 0
+    command.downgrade(config, "0008")
+    assert asyncio.run(run("SELECT count(*) FROM videos")) == 1
+    command.upgrade(config, "head")
+    asyncio.run(run("TRUNCATE users RESTART IDENTITY CASCADE"))
 
 
 # --- обработка ---
@@ -283,7 +332,8 @@ async def test_run_once_processes_queue(monkeypatch: pytest.MonkeyPatch, s3: Fak
     monkeypatch.setattr(processing, "_run", fake_tools())
     video_id = await _video()
     assert await processing.run_once()
-    assert (await _row(video_id)).status == "ready"
+    row = await _row(video_id)
+    assert (row.status, row.processing_attempts) == ("ready", 1)
     assert not await processing.run_once()
 
 

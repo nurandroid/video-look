@@ -88,6 +88,7 @@ class Video(Base):
     duration_s: Mapped[float | None]
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processing_attempts: Mapped[int] = mapped_column(server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )

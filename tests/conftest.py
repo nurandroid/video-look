@@ -44,6 +44,13 @@ def migrated_db() -> Iterator[None]:
     yield
 
 
+@pytest.fixture(autouse=True)
+def reset_login_limit() -> None:
+    from app.services import auth
+
+    auth._login_attempts.clear()
+
+
 @pytest.fixture
 async def clean_users(migrated_db: None) -> AsyncIterator[None]:
     from sqlalchemy import text
