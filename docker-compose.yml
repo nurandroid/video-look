@@ -50,9 +50,13 @@ services:
   app:
     build: .
     restart: unless-stopped
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # Только для seed (python -m app.seed); пустое значение seed отклоняет.
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     ports:
-      - "8000:8000"
+      - "${APP_PORT:-8000}:8000"
     depends_on: *app-depends
 
   worker:

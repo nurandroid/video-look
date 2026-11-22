@@ -1,0 +1,2 @@
+# deploy.sh запускается на Ubuntu: с CRLF (autocrlf на Windows) bash его не выполнит.
+*.sh text eol=lf
