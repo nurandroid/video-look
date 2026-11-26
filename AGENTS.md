@@ -1,6 +1,7 @@
 # AGENTS.md — video-look
 
 Инженерный стандарт: docs/AI-Assisted-Engineering-Standard.md (v1.2). Другие версии не использовать.
+Временные worktree для ревью удалять после закрытия TASK (git worktree remove).
 Текущая задача: `tasks/current-task.md`.
 
 ## Стек
