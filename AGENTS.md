@@ -1,6 +1,6 @@
 # AGENTS.md — video-look
 
-Короткая инструкция входа. Подробные правила процесса: `docs/engineering-standard.md` (при конфликте приоритет у него).
+Инженерный стандарт: docs/AI-Assisted-Engineering-Standard.md (v1.2). Другие версии не использовать.
 Текущая задача: `tasks/current-task.md`.
 
 ## Стек
